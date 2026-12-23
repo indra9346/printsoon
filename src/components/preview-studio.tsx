@@ -8,7 +8,7 @@ const KINDS = Object.keys(MOCKUPS) as Kind[];
 const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 
 /** Clears a plain white background by flooding in from the edges, so white inside the logo stays. */
-async function process(src: string, strip: boolean) {
+async function prepareLogo(src: string, strip: boolean) {
   const img = await load(src);
   const k = Math.min(1, 800 / Math.max(img.width, img.height));
   const c = document.createElement("canvas");
@@ -67,7 +67,7 @@ export function PreviewStudio() {
 
   useEffect(() => {
     let live = true;
-    if (src) process(src, strip).then((l) => live && setLogo(l), () => live && setError("This image could not be opened. Try a PNG or JPG."));
+    if (src) prepareLogo(src, strip).then((l) => live && setLogo(l), () => live && setError("This image could not be opened. Try a PNG or JPG."));
     else setLogo(text.trim() ? textLogo(text.trim(), textColor) : "/brand/logo.png");
     return () => { live = false; };
   }, [src, strip, text, textColor]);
