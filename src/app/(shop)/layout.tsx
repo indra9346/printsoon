@@ -22,7 +22,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       <Announcements items={s.announcements} coupon={c && { code: c.code, text: `Get ${c.type === "percent" ? `${c.value}%` : rupees(c.value)} OFF${c.firstOrderOnly ? " your first order" : ""}` }} />
       <Header menu={menu} admin={user?.role === "admin"} phone={s.phone} whatsapp={s.whatsapp} />
       <main id="main">{children}</main>
-      <footer className="ps-foot pb-24 lg:pb-8">
+      <footer className="ps-foot pb-36 lg:pb-8">
         <div className="relative mx-auto grid max-w-[1304px] gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <div>
             <Link href="/" aria-label="PrintSoon home" className="mb-5 grid h-32 max-w-[320px] place-items-center rounded-[22px] bg-white shadow-[0_18px_36px_-18px_rgb(91_14_122/0.8)]"><Image src="/brand/logo.png" alt="PrintSoon – Your print partner" width={266} height={153} className="h-24 w-auto" /></Link>
@@ -38,9 +38,11 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
           <div className="grid gap-6 border-y border-white/15 py-8 text-sm sm:grid-cols-3">
             {([[MapPin, "Visit us", s.address, null], [Mail, "Email", s.email, `mailto:${s.email}`], [Phone, "Call us", s.phone, `tel:${s.phone.replace(/\s/g, "")}`]] as const).map(([I, t, v, h]) => <div key={t} className="flex gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/20"><I className="size-4" /></span><p><span className="block text-xs uppercase tracking-wider text-white/90">{t}</span>{h ? <a href={h} className="hover:underline">{v}</a> : v}</p></div>)}
           </div>
-          <div className="flex flex-col items-center justify-between gap-4 py-6 text-sm sm:flex-row sm:pr-20">
+          <div className="flex flex-col items-center gap-4 pt-7 text-sm">
+            <a href="https://webhostingbaba.com/" target="_blank" rel="noopener" className="group flex flex-col items-center gap-3 text-base font-semibold sm:flex-row sm:gap-4">Designed &amp; Developed by
+              <span className="rounded-2xl bg-white p-2 shadow-[0_14px_28px_-14px_rgb(58_29_92/0.9)] transition duration-300 group-hover:-translate-y-1"><Image src="/home/wh-baba.webp" alt="Web Hosting Baba" width={193} height={48} className="h-12 w-[193px]" /></span>
+            </a>
             <p>© {new Date().getFullYear()} PrintSoon. All rights reserved.</p>
-            <a href="https://webhostingbaba.com/" target="_blank" rel="noopener" className="flex flex-col items-center gap-2 font-semibold sm:flex-row sm:gap-3">Designed &amp; Developed by<Image src="/home/wh-baba.webp" alt="Web Hosting Baba" width={145} height={36} className="h-9 w-[145px] rounded-md" /></a>
           </div>
         </div>
       </footer>
