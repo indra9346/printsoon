@@ -1,0 +1,13 @@
+node_modules
+.next
+/local-mysql
+.env
+.env.*
+!.env.example
+/uploads
+*.log
+next-env.d.ts
+*.tsbuildinfo
+admin-login.txt
+/data/price-checks.txt
+.claude/settings.local.json

@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #12294d;
+  --color-brand: #f4531f;
+  --color-brand-dark: #d6431a;
+  --color-ink: #4a5670;
+  --color-muted: #5b6477;
+  --color-mist: #eef2f8;
+  --color-line: #e5e8ee;
+  --color-peach: #fff4ef;
+  --color-star: #f5a623;
+  --color-ok: #16a34a;
+  --color-foot: #1f2438;
+  --font-sans: var(--font-poppins), system-ui, sans-serif;
+  --font-nav: var(--font-roboto), system-ui, sans-serif;
+  --shadow-card: 0 18px 36px -22px rgb(18 41 77 / 0.45), 0 0 0 1px rgb(18 41 77 / 0.06);
+  --shadow-cta: 0 10px 24px 0 rgb(244 83 31 / 0.35);
+  --animate-rise: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-progress: progress 4.5s linear forwards;
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+  @keyframes progress { from { transform: scaleX(0); } }
+}
+
+@layer base {
+  html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-white font-sans text-navy antialiased; }
+  button:not(:disabled), summary, label:has(input) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
+  h1, h2, h3 { text-wrap: balance; }
+}
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-[1200px] px-4; }
+  .btn-brand, .btn-navy, .btn-line { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-6 py-3 text-center text-[15px] font-bold transition disabled:pointer-events-none disabled:opacity-50; }
+  .btn-brand { @apply bg-brand text-white shadow-cta hover:-translate-y-0.5 hover:bg-brand-dark; }
+  .btn-navy { @apply bg-navy text-white hover:brightness-125; }
+  .btn-line { @apply border border-navy/20 bg-white/60 text-navy hover:border-navy hover:bg-white; }
+  .field { @apply w-full rounded-xl border border-navy/20 bg-white px-4 py-3 text-[15px] text-navy placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30; }
+  .label { @apply mb-1.5 block text-[13px] font-semibold text-navy; }
+  .panel { @apply rounded-2xl border border-line bg-white p-5; }
+  .rich { @apply space-y-4 text-[15px] leading-7 text-ink; }
+  .rich h2 { @apply pt-4 text-2xl font-bold text-navy; }
+  .rich h3, .rich h4 { @apply pt-2 text-lg font-bold text-navy; }
+  .rich ul { @apply list-disc space-y-1.5 pl-5; }
+  .rich ol { @apply list-decimal space-y-1.5 pl-5; }
+  .rich a { @apply font-semibold text-brand-dark underline; }
+  .rich table { @apply block w-full overflow-x-auto; }
+  .rich td, .rich th { @apply border border-line px-3 py-2 text-left; }
+  .noscroll { scrollbar-width: none; }
+  .noscroll::-webkit-scrollbar { display: none; }
+  .hero-bg {
+    background: radial-gradient(60% 70% at 100% 0%, rgb(244 83 31 / 0.13), transparent 70%), radial-gradient(#12294d14 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(#fff, var(--color-mist));
+  }
+  .menu-bar { background: linear-gradient(180deg, #fff, #fbf5ff); }
+  .menu-stripe { background: linear-gradient(90deg, #1eb1e7 0 25%, #e2007f 25% 50%, #ffb81c 50% 75%, #7c3aed 75%); }
+}
+
+.spin { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.scan { animation: scan 5s ease-in-out infinite alternate; }
+@keyframes scan { from { left: 0; } to { left: calc(100% - 3px); } }
+.stamp { animation: stamp 5s ease-in-out infinite alternate; }
+@keyframes stamp { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
