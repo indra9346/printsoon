@@ -10,6 +10,8 @@ const config: NextConfig = {
   poweredByHeader: false,
   outputFileTracingRoot: import.meta.dirname,
   outputFileTracingExcludes: { "*": ["./local-mysql/**", "./uploads/**"] },
+  // Hosts that copy only traced files must also take the products file, which first-run.ts loads into an empty database.
+  outputFileTracingIncludes: { "/**": ["./database/printsoon.sql"] },
   images: { formats: ["image/webp"], qualities: [75], minimumCacheTTL: 2678400 },
   headers: async () => [
     { source: "/:path*", headers: security },
