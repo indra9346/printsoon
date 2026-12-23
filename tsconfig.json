@@ -26,6 +26,7 @@
         "./src/*"
       ]
     },
+    "allowImportingTsExtensions": true,
     "allowJs": true
   },
   "include": [

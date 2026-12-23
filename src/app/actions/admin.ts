@@ -73,9 +73,18 @@ export async function saveProduct(_: FormState, f: FormData): Promise<FormState>
   const { price, regular, ...rest } = d;
   const row = { ...rest, short: clean(d.short), description: clean(d.description), sizeOption: d.sizeOption || null, options: opts, images: imgs.data, ...(d.mode === "flat" ? { price, regular: regular && price && regular > price ? regular : price } : d.mode === "quote" ? { price: null, regular: null } : {}) };
   const cats = z.array(id).parse(f.getAll("category"));
+  // Editing anything that comes from WordPress makes this product "managed here". Showing, hiding and the best-seller score do not.
+  let own = false;
+  if (pid) {
+    const [[was], had] = await Promise.all([db.select().from(products).where(eq(products.id, pid)), db.select({ id: productCategories.categoryId }).from(productCategories).where(eq(productCategories.productId, pid))]);
+    if (!was) return { error: "Product not found." };
+    const text = (h: string) => clean(h).replace(/\r\n/g, "\n").trim();
+    const view = (x: typeof was, c: number[]) => JSON.stringify([x.name, x.slug, text(x.short), text(x.description), x.mode, x.mode === "flat" ? [x.price, x.regular] : 0, x.minQty, x.sizeOption, x.options, x.images, x.inStock, [...c].sort()]);
+    own = !!was.wpId && was.followWp && view(was, had.map((h) => h.id)) !== view({ ...was, ...row }, cats);
+  }
   let to = pid;
   await db.transaction(async (tx) => {
-    if (pid) await tx.update(products).set(row).where(eq(products.id, pid));
+    if (pid) await tx.update(products).set(own ? { ...row, followWp: false } : row).where(eq(products.id, pid));
     else [{ insertId: to }] = await tx.insert(products).values(row);
     await tx.delete(productCategories).where(eq(productCategories.productId, to));
     if (cats.length) await tx.insert(productCategories).values(cats.map((c) => ({ productId: to, categoryId: c })));
@@ -98,6 +107,7 @@ export async function savePrices(productId: number, changes: z.infer<typeof chan
   const [p] = await db.select().from(products).where(eq(products.id, productId));
   if (!p) return { error: "Product not found." };
   const rows = await db.select().from(variations).where(eq(variations.productId, productId));
+  if ([...changes.map((c) => c.id).filter(Boolean), ...removed].some((x) => !rows.some((r) => r.id === x))) return { error: "These prices were updated meanwhile. Reload the page and try again." };
   const keyOf = (a: Attrs) => JSON.stringify(Object.entries(a).sort());
   const known = new Set(rows.filter((r) => !removed.includes(r.id)).map((r) => keyOf(r.attrs)));
   for (const c of changes) if (!c.id) {
@@ -106,6 +116,7 @@ export async function savePrices(productId: number, changes: z.infer<typeof chan
     known.add(keyOf(c.attrs));
   }
   await db.transaction(async (tx) => {
+    if (p.wpId && changes.length + removed.length) await tx.update(products).set({ followWp: false }).where(eq(products.id, productId));
     if (removed.length) await tx.delete(variations).where(and(eq(variations.productId, productId), inArray(variations.id, removed)));
     for (const c of changes) {
       const set = { price: c.price, regular: Math.max(c.regular, c.price) };

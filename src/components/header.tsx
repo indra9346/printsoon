@@ -80,7 +80,7 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
 
 const Badge = ({ n }: { n: number }) => <span className="absolute -right-2 -top-2 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-black px-1 text-[10px] font-bold text-white">{n}</span>;
 
-export function Header({ menu }: { menu: MenuGroup[] }) {
+export function Header({ menu, admin }: { menu: MenuGroup[]; admin: boolean }) {
   const { cart, wish, open } = useStore();
   const path = usePathname();
   const drawer = useRef<HTMLDialogElement>(null);
@@ -93,20 +93,21 @@ export function Header({ menu }: { menu: MenuGroup[] }) {
   return (
     <header className="sticky top-0 z-40 bg-white shadow-[0_1px_3px_rgb(0_0_0/0.1)]">
       <div className="mx-auto flex h-[68px] max-w-[1360px] items-center justify-between gap-4 px-4">
-        <button aria-label="Open menu" onClick={() => drawer.current?.showModal()} className="p-2 lg:hidden"><Menu className="size-6" /></button>
+        <button aria-label="Open menu" onClick={() => drawer.current?.showModal()} className="p-2 min-[1100px]:hidden"><Menu className="size-6" /></button>
         <Link href="/" aria-label="PrintSoon home" className="shrink-0"><Image src="/brand/logo.png" alt="PrintSoon – Your print partner" width={266} height={153} priority className="h-14 w-auto" /></Link>
-        <div className="hidden max-w-xl flex-1 lg:block"><SearchBox /></div>
+        <div className="hidden max-w-xl flex-1 min-[1100px]:block"><SearchBox /></div>
         <nav aria-label="Account and cart" className="flex items-center gap-5">
-          <button aria-label="Search" aria-expanded={searching} onClick={() => setSearching(!searching)} className="lg:hidden"><Search className="size-6" /></button>
-          <Link href="/account" aria-label="My account" className="hidden hover:text-brand lg:block"><User className="size-6" /></Link>
-          <Link href="/wishlist" aria-label={`Wishlist, ${wish.length} items`} className="relative hidden hover:text-brand lg:block"><Heart className="size-6" /><Badge n={wish.length} /></Link>
+          <button aria-label="Search" aria-expanded={searching} onClick={() => setSearching(!searching)} className="min-[1100px]:hidden"><Search className="size-6" /></button>
+          {admin && <Link href="/admin" className="rounded-full bg-navy px-4 py-2 text-xs font-bold text-white hover:brightness-125">Admin</Link>}
+          <Link href="/account" aria-label="My account" className="hidden hover:text-brand min-[1100px]:block"><User className="size-6" /></Link>
+          <Link href="/wishlist" aria-label={`Wishlist, ${wish.length} items`} className="relative hidden hover:text-brand min-[1100px]:block"><Heart className="size-6" /><Badge n={wish.length} /></Link>
           <button aria-label={`Cart, ${cart.count} items`} onClick={open} className="relative mr-2 hover:text-brand"><ShoppingCart className="size-6" /><Badge n={cart.count} /></button>
         </nav>
       </div>
-      {searching && <div className="px-4 pb-3 lg:hidden"><SearchBox onDone={() => setSearching(false)} /></div>}
+      {searching && <div className="px-4 pb-3 min-[1100px]:hidden"><SearchBox onDone={() => setSearching(false)} /></div>}
 
-      <nav aria-label="Product categories" className="menu-bar hidden border-t border-line lg:block">
-        <ul className="mx-auto flex max-w-[1720px] items-center justify-center gap-[clamp(8px,1.35vw,26px)] px-3 font-nav text-[clamp(11.5px,0.86vw,16px)] font-semibold text-black">
+      <nav aria-label="Product categories" className="menu-bar hidden border-t border-line min-[1100px]:block">
+        <ul className="mx-auto flex max-w-[1720px] items-center justify-center gap-[clamp(3px,2.6vw-23px,26px)] px-3 font-nav text-[clamp(10.5px,2.2vw-16.5px,11.5px)] xl:text-[clamp(11.5px,0.86vw,16px)] font-semibold text-black">
           {menu.map((g, i) => {
             const on = active === g.id;
             return (
@@ -149,7 +150,7 @@ export function MobileBar() {
   const { cart, open } = useStore();
   const cls = "flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold";
   return (
-    <nav aria-label="Quick links" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label="Quick links" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] min-[1100px]:hidden">
       <Link href="/preview" className={cls}><Sparkles className="size-5 text-brand" />Preview</Link>
       <Link href="/shop" className={cls}><Store className="size-5" />Shop</Link>
       <button onClick={open} className={cls}><span className="relative"><ShoppingCart className="size-5" /><Badge n={cart.count} /></span>Cart</button>

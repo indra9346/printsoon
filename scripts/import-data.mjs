@@ -15,9 +15,9 @@ await c.beginTransaction();
 try {
   for (const t of ["variations", "product_categories", "menu", "pages", "posts"]) await c.query(`DELETE FROM ${t}`);
   if (d.categories.length) await c.query("INSERT INTO categories (id,name,slug,parent_id) VALUES ? ON DUPLICATE KEY UPDATE name=VALUES(name),slug=VALUES(slug),parent_id=VALUES(parent_id)", [d.categories.map((x) => [x.id, x.name, x.slug, x.parent])]);
-  const cols = ["id", "name", "slug", "short", "description", "mode", "price", "regular", "min_qty", "size_option", "options", "images", "in_stock", "best_seller", "position"];
+  const cols = ["id", "name", "slug", "short", "description", "mode", "price", "regular", "min_qty", "size_option", "options", "images", "in_stock", "best_seller", "position", "wp_id"];
   await c.query(`INSERT INTO products (${cols}) VALUES ? ON DUPLICATE KEY UPDATE ${cols.slice(1).map((k) => `${k}=VALUES(${k})`)}`, [
-    d.products.map((p) => [p.id, p.name, p.slug, p.short, p.description, p.mode, p.price, p.regular, p.minQty, p.sizeOption, j(p.options), j(p.images), p.inStock, p.bestSeller ?? 0, p.position]),
+    d.products.map((p) => [p.id, p.name, p.slug, p.short, p.description, p.mode, p.price, p.regular, p.minQty, p.sizeOption, j(p.options), j(p.images), p.inStock, p.bestSeller ?? 0, p.position, p.id]),
   ]);
   const pc = d.products.flatMap((p) => p.categories.map((k) => [p.id, k]));
   await c.query("INSERT INTO product_categories (product_id,category_id) VALUES ?", [pc]);

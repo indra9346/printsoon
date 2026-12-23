@@ -1,0 +1,29 @@
+import Link from "next/link";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { saveSync } from "@/app/actions/wordpress";
+import { AForm } from "@/components/admin";
+import { Copy, SyncButton } from "@/components/wordpress";
+import { requireAdmin } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { siteUrl } from "@/lib/mail";
+import { products } from "@/lib/schema";
+import { getOptions, getState, webhookSecret, wpUrl } from "@/lib/sync";
+const when = (s: string | null) => (s ? new Date(s).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : "never");
+export default async function Page() {
+  await requireAdmin();
+  const wp = wpUrl();
+  if (!wp) return <div className="panel space-y-3"><h1 className="text-2xl font-bold">WordPress</h1><p>WordPress is not connected. Set <b>WP_URL</b> to the address of your WordPress site and restart. It must be different from this website’s own address.</p><p>The shop works normally without it. Manage everything from this admin.</p></div>;
+  const [s, o, secret, own] = await Promise.all([getState(), getOptions(), webhookSecret(), db.select({ id: products.id, name: products.name }).from(products).where(and(isNotNull(products.wpId), eq(products.followWp, false))).orderBy(asc(products.name))]);
+  // A run that never finished (for example the server restarted) must not block the button forever.
+  const running = s.running && Date.now() - Date.parse(s.startedAt ?? "") < 15 * 60_000;
+  const [hookAt, hookText] = (s.lastWebhook ?? "").split("|");
+  return <div className="space-y-6"><div><h1 className="text-2xl font-bold">WordPress</h1><p className="mt-1 text-sm text-muted">Products, prices, stock, pictures and categories come from <a href={`${wp}/wp-admin`} className="underline">{new URL(wp).host}</a>. Nothing is ever written to WordPress.</p></div>
+    <section className="panel space-y-4"><h2 className="text-lg font-bold">Full check</h2><SyncButton running={running} message={running ? s.message : `Last check: ${when(s.finishedAt)}. ${s.message}`} />
+      {!running && s.problems.length > 0 && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800"><b>Needs attention</b><ul className="mt-1 list-disc pl-5">{s.problems.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+      {!running && s.changes.length > 0 && <details open={s.changes.length <= 10}><summary className="label">What changed ({s.changes.length})</summary><ul className="list-disc space-y-1 pl-5 text-sm">{s.changes.map((x) => <li key={x}>{x}</li>)}</ul></details>}
+      <AForm action={saveSync} className="flex flex-wrap items-end gap-3 border-t border-line pt-4"><div><label className="label" htmlFor="hours">Check by itself</label><select id="hours" name="hours" key={`${o.auto}${o.hours}`} defaultValue={o.auto ? o.hours : 0} className="field"><option value="1">Every hour</option><option value="6">Every 6 hours</option><option value="24">Once a day</option><option value="0">Off</option></select></div></AForm></section>
+    <section className="panel space-y-4"><h2 className="text-lg font-bold">Instant updates</h2><p className="text-sm">In WordPress, open <b>WooCommerce → Settings → Advanced → Webhooks → Add webhook</b>. Set Status to <b>Active</b>, paste both values below, and save. Make one for each topic: <b>Product created</b>, <b>Product updated</b>, <b>Product deleted</b> and <b>Product restored</b>.</p>
+      <Copy label="Delivery URL" value={`${siteUrl()}/api/wordpress`} /><Copy label="Secret" value={secret} secret />
+      <p className="text-sm">{hookAt ? `Last instant update: ${when(hookAt)}. ${hookText}` : "No instant update received yet."}</p></section>
+    <section className="panel"><h2 className="text-lg font-bold">Managed here ({own.length})</h2><p className="mt-1 text-sm text-muted">A product you edit in this admin stops following WordPress, so your change is not overwritten. Open it to follow WordPress again.</p>{own.length > 0 && <ul className="mt-3 space-y-1 text-sm">{own.map((p) => <li key={p.id}><Link href={`/admin/products/${p.id}`} className="font-semibold text-brand-dark underline">{p.name}</Link></li>)}</ul>}</section></div>;
+}

@@ -2,13 +2,14 @@ import Link from "next/link";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { Announcements, Header, MobileBar } from "@/components/header";
 import { StoreProvider } from "@/components/store";
+import { currentUser } from "@/lib/auth";
 import { bannerCoupon, getMenu, getSettings } from "@/lib/queries";
 import { rupees } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 const col = "mb-4 text-xs font-bold uppercase tracking-[0.15em]";
 export default async function ShopLayout({ children }: { children: React.ReactNode }) {
-  const [menu, s, c] = await Promise.all([getMenu(), getSettings(), bannerCoupon()]);
+  const [menu, s, c, user] = await Promise.all([getMenu(), getSettings(), bannerCoupon(), currentUser()]);
   const wa = `https://wa.me/${s.whatsapp}`;
   const social = ([["Instagram", s.instagram], ["Facebook", s.facebook], ["YouTube", s.youtube], ["LinkedIn", s.linkedin]] as const).filter(([, u]) => u);
   const links = (items: [string, string][]) => <ul className="space-y-2.5 text-sm text-white/75">{items.map(([h, t]) => <li key={h}><Link href={h} className="hover:text-white hover:underline">{t}</Link></li>)}</ul>;
@@ -16,7 +17,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
     <StoreProvider>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to content</a>
       <Announcements items={s.announcements} coupon={c && { code: c.code, text: `Get ${c.type === "percent" ? `${c.value}%` : rupees(c.value)} OFF${c.firstOrderOnly ? " your first order" : ""}` }} />
-      <Header menu={menu} />
+      <Header menu={menu} admin={user?.role === "admin"} />
       <main id="main">{children}</main>
       <footer className="bg-foot pb-24 text-white lg:pb-8">
         <div className="mx-auto grid max-w-[1304px] gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">

@@ -132,10 +132,11 @@ export function Configurator({ p, whatsapp }: { p: ConfigProduct; whatsapp: stri
   const tiers = useMemo(() => {
     if (!qOpt) return [];
     const t = qOpt.values.map((v) => { const m = match(p, { ...attrs, [qOpt.name]: v }); return { v, n: packSize(v), price: m?.price ?? null, each: m ? m.price / packSize(v) : null }; });
-    const base = t.find((x) => x.each)?.each;
+    // One price for every quantity is not a bulk discount, so it is not advertised as one.
+    const base = new Set(t.map((x) => x.price).filter(Boolean)).size > 1 ? t.find((x) => x.each)?.each : undefined;
     return t.map((x) => ({ ...x, less: base && x.each && x.each < base ? Math.round((1 - x.each / base) * 100) : 0 }));
   }, [attrs, p, qOpt]);
-  const nextTier = tiers.find((t) => price && qty === 1 && t.n > pack && t.each && t.each < price.unit / pack);
+  const nextTier = tiers.find((t) => price && qty === 1 && t.n > pack && t.less > 0 && t.each && t.each < price.unit / pack);
   // Some options only go together (for example "Front & Back" with a two-sided print size).
   // Picking one moves the others to the closest combination that has a price.
   const set = (k: string, v: string) => {

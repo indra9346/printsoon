@@ -3,9 +3,11 @@ import { asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { saveProduct } from "@/app/actions/admin";
 import { AForm, ImagePicker, PriceTable } from "@/components/admin";
+import { PullButton } from "@/components/wordpress";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { categories, productCategories, products, variations } from "@/lib/schema";
+import { wpUrl } from "@/lib/sync";
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin();
   const raw = (await params).id, id = raw === "new" ? 0 : Number(raw);
@@ -16,7 +18,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const T = ({ n, l, v, h, area, ...x }: { n: string; l: string; v?: string | number | null; h?: string; area?: number } & Record<string, unknown>) => <div><label className="label" htmlFor={n}>{l}</label>{area ? <textarea id={n} name={n} rows={area} defaultValue={v ?? ""} className="field" /> : <input id={n} name={n} defaultValue={v ?? ""} className="field" {...x} />}{h && <p className="mt-1 text-xs text-muted">{h}</p>}</div>;
   const C = ({ n, l, v }: { n: string; l: string; v: boolean }) => <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name={n} defaultChecked={v} className="size-4 accent-brand" />{l}</label>;
   return <div className="space-y-6"><div className="flex items-center justify-between gap-4"><h1 className="text-2xl font-bold">{p?.name ?? "New product"}</h1>{p?.published && <Link href={`/product/${p.slug}`} className="text-sm font-semibold text-brand-dark underline">View on website</Link>}</div>
-    <AForm action={saveProduct} submit="Save product" className="panel space-y-5"><input type="hidden" name="id" value={id} />
+    {p?.wpId && wpUrl() && <section className="panel flex flex-wrap items-center justify-between gap-4"><p className="max-w-xl text-sm">{p.followWp ? "This product follows WordPress. If you change its details or prices here, it stops following, so your change is kept." : "This product is managed here. Changes in WordPress do not reach it."}</p><PullButton id={id} follow={!p.followWp} /></section>}
+    <AForm action={saveProduct} submit="Save product" className="panel space-y-5" key={`${p?.wpHash}${p?.followWp}`}><input type="hidden" name="id" value={id} />
       <div className="grid gap-5 lg:grid-cols-2"><T n="name" l="Name" v={p?.name} /><T n="slug" l="Web address" v={p?.slug} h="Part after /product/. Changing it breaks old links." /></div>
       <div><p className="label">Pictures</p><ImagePicker name="images" value={p?.images ?? []} /></div>
       <T n="short" l="Short description" v={p?.short} area={3} /><T n="description" l="Full description (HTML allowed)" v={p?.description} area={8} />

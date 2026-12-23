@@ -9,6 +9,7 @@ import { Gallery } from "@/components/gallery";
 import { JsonLd } from "@/components/page-head";
 import { ProductCard, Stars } from "@/components/product-card";
 import { WishButton } from "@/components/store";
+import { currentUser } from "@/lib/auth";
 import { day, plain, rupees } from "@/lib/format";
 import { getProduct, getSettings, related } from "@/lib/queries";
 import { siteUrl } from "@/lib/mail";
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 export default async function Page({ params }: P) {
   const p = await getProduct((await params).slug);
   if (!p) notFound();
-  const [more, s] = await Promise.all([related(p.id, p.categories.map((c) => c.id)), getSettings()]);
+  const [more, s, user] = await Promise.all([related(p.id, p.categories.map((c) => c.id)), getSettings(), currentUser()]);
   const avg = p.reviews.length ? p.reviews.reduce((a, r) => a + r.rating, 0) / p.reviews.length : 0;
   const cat = p.categories.find((c) => c.slug !== "uncategorized");
   const Panel = ({ icon: I, title, sub, children, open }: { icon: typeof Info; title: string; sub: string; children: React.ReactNode; open?: boolean }) => (
@@ -36,6 +37,7 @@ export default async function Page({ params }: P) {
           <div className="lg:sticky lg:top-36 lg:self-start"><Gallery images={p.images} name={p.name} /></div>
           <div>
             <div className="mb-3 flex items-start justify-between gap-4"><h1 className="text-2xl font-bold leading-8 sm:text-[28px] sm:leading-9">{p.name}</h1><WishButton slug={p.slug} name={p.name} className="shrink-0 ring-1 ring-line" /></div>
+            {user?.role === "admin" && <Link href={`/admin/products/${p.id}`} className="mb-3 inline-block text-sm font-bold text-brand-dark underline">Edit this product</Link>}
             {p.reviews.length > 0 && <a href="#reviews" className="mb-3 flex items-center gap-2 text-sm"><Stars value={avg} />{avg.toFixed(1)} ({p.reviews.length} reviews)</a>}
             <div className="rich mb-5 !space-y-2 !text-sm !leading-6" dangerouslySetInnerHTML={{ __html: p.short }} />
             <Configurator whatsapp={s.whatsapp} p={{ id: p.id, name: p.name, mode: p.mode, price: p.price, regular: p.regular, minQty: p.minQty, inStock: p.inStock, sizeOption: p.sizeOption, options: p.options, variations: p.variations }} />

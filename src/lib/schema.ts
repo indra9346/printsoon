@@ -41,7 +41,13 @@ export const products = mysqlTable("products", {
   published: boolean("published").notNull().default(true),
   bestSeller: int("best_seller").notNull().default(0),
   position: int("position").notNull().default(0),
-}, (t) => [uniqueIndex("products_slug").on(t.slug)]);
+  /** WooCommerce product number. Null for products made in this admin. */
+  wpId: int("wp_id"),
+  /** Fingerprint of the last WordPress version. Empty: hidden because it left WordPress. */
+  wpHash: varchar("wp_hash", { length: 64 }),
+  /** False once edited in this admin, so a sync does not overwrite the edit. */
+  followWp: boolean("follow_wp").notNull().default(true),
+}, (t) => [uniqueIndex("products_slug").on(t.slug), uniqueIndex("products_wp").on(t.wpId)]);
 
 export const productCategories = mysqlTable("product_categories", {
   productId: int("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),

@@ -20,18 +20,9 @@ export const quantityOption = (p: Pick<Priceable, "mode" | "options">) => (p.mod
 /** "100" → 100, "10kit" → 10. */
 export const packSize = (v: string | undefined) => (v && /^\d+/.test(v) ? parseInt(v, 10) : 1);
 
-/** Best price for the chosen options. The most specific match wins; WordPress order breaks ties. */
+/** Same rule as WooCommerce: the first price in the list that fits the chosen options is used. Keep `variations` in list order. */
 export function match(p: Priceable, attrs: Attrs): Variation | null {
-  let best: Variation | null = null;
-  let score = -1;
-  for (const v of p.variations) {
-    const keys = Object.keys(v.attrs).filter((k) => k !== p.sizeOption);
-    if (keys.length > score && keys.every((k) => v.attrs[k] === attrs[k])) {
-      best = v;
-      score = keys.length;
-    }
-  }
-  return best;
+  return p.variations.find((v) => v.price > 0 && Object.keys(v.attrs).every((k) => k === p.sizeOption || v.attrs[k] === attrs[k])) ?? null;
 }
 
 /** unit = price of one pack (or one piece for flat products). Null means "Request a quote". */
