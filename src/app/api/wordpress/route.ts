@@ -18,6 +18,6 @@ export async function POST(req: Request) {
   if (!Number.isInteger(id) || id <= 0) return Response.json({ ok: true });
   if (topic === "product") queueProduct(id);
   if (topic === "order") await orderChangedInWordPress(id);
-  if (topic === "coupon") couponsChanged();
+  if (topic === "coupon") await couponsChanged();
   return Response.json({ ok: true });
 }

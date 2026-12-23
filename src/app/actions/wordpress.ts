@@ -1,11 +1,13 @@
 "use server";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { products } from "@/lib/schema";
 import { getState, setOptions, syncAll, syncProduct, wpUrl } from "@/lib/sync";
+import { askUrl, forgetKey } from "@/lib/wp-key";
 import { canWrite, connect, flush, pushProduct } from "@/lib/wp-push";
 import type { FormState } from "./shop";
 
@@ -19,6 +21,16 @@ export async function syncNow(): Promise<FormState> {
   revalidatePath("/admin/wordpress");
   return { ok: "Checking WordPress now." };
 }
+/** Opens WordPress, where the owner approves the connection. WordPress then sends the key to /api/wordpress/key. */
+export async function askWordPress(): Promise<void> {
+  await requireAdmin();
+  if (wpUrl()) redirect(await askUrl());
+}
+export async function disconnect(): Promise<void> {
+  await requireAdmin();
+  await forgetKey();
+  revalidatePath("/admin/wordpress");
+}
 /** Checks the key, makes the webhooks and sends everything that was waiting. */
 export async function connectNow(): Promise<FormState> {
   await requireAdmin();
@@ -28,7 +40,7 @@ export async function connectNow(): Promise<FormState> {
 }
 export async function sendWaiting(): Promise<FormState> {
   await requireAdmin();
-  if (!canWrite()) return { error: "WordPress is not connected for sending." };
+  if (!(await canWrite())) return { error: "WordPress is not connected for sending." };
   await flush(true);
   revalidatePath("/admin/wordpress");
   return { ok: "Done. See the list below." };
@@ -36,7 +48,7 @@ export async function sendWaiting(): Promise<FormState> {
 /** Replaces WordPress's version of a product with this shop's version. */
 export async function sendProduct(id: number): Promise<FormState> {
   await requireAdmin();
-  if (!canWrite()) return { error: "WordPress is not connected for sending." };
+  if (!(await canWrite())) return { error: "WordPress is not connected for sending." };
   const r = await pushProduct(z.number().int().positive().parse(id), true);
   revalidatePath("/", "layout");
   return r.ok ? { ok: r.message } : { error: r.message };

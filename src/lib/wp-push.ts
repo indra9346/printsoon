@@ -7,12 +7,13 @@ import { clearCache } from "./queries";
 import { coupons, orderItems, orders, products, settings, variations, productCategories, type OrderStatus } from "./schema";
 import { BUSY, locked, picture, readProduct, syncProduct, webhookSecret, wpUrl } from "./sync";
 import { convert, fingerprint } from "./woo";
+import { wpKey } from "./wp-key";
 
 /*
- This shop -> WordPress. Needs a WooCommerce REST key (WP_KEY, WP_SECRET); without one everything here is off.
+ This shop -> WordPress. Needs a WooCommerce key (see wp-key.ts); without one everything here is off.
  Work is marked "due" in the database first and only cleared after WordPress confirms, so nothing is lost when WordPress is down.
 */
-export const canWrite = () => !!(wpUrl() && process.env.WP_KEY && process.env.WP_SECRET);
+export const canWrite = async () => !!(await wpKey());
 /** down: WordPress itself is not usable now, so trying the next item is pointless. */
 class WpError extends Error {
   status: number;
@@ -20,13 +21,15 @@ class WpError extends Error {
   constructor(m: string, status = 0, down = false) { super(m); this.status = status; this.down = down; }
 }
 async function wc<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
-  const auth = Buffer.from(`${process.env.WP_KEY}:${process.env.WP_SECRET}`).toString("base64");
+  const k = await wpKey();
+  if (!k) throw new WpError("WordPress is not connected for sending.", 0, true);
+  const auth = Buffer.from(`${k.key}:${k.secret}`).toString("base64");
   let r: Response;
   try {
     r = await fetch(`${wpUrl()}/wp-json/wc/v3/${path}`, { method, cache: "no-store", redirect: "error", headers: { authorization: `Basic ${auth}`, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60_000) });
   } catch { throw new WpError("WordPress did not answer.", 0, true); }
   const j = (await r.json().catch(() => null)) as { message?: string } | null;
-  if (r.status === 401 || r.status === 403) throw new WpError("WordPress refused the key. Check that WP_KEY and WP_SECRET are right and have Read/Write permission.", r.status, true);
+  if (r.status === 401 || r.status === 403) throw new WpError("WordPress refused the key. Press Connect to WordPress and approve again.", r.status, true);
   if (!r.ok || j === null) throw new WpError(`WordPress refused this (${r.status}): ${String(j?.message ?? "no reason given").replace(/<[^>]+>/g, "").slice(0, 200)}`, r.status, r.status >= 502 || r.status === 429);
   return j as T;
 }
@@ -272,17 +275,17 @@ const soon = (ms: number) => { clearTimeout(w.timer); w.timer = setTimeout(() =>
 /** Marks an order to be sent, then sends it in the background. The customer never waits for WordPress. */
 export async function orderChanged(id: number) {
   await db.update(orders).set({ wpDue: true }).where(eq(orders.id, id));
-  if (canWrite()) { w.orders.add(id); soon(500); }
+  if (await canWrite()) { w.orders.add(id); soon(500); }
 }
 export async function orderChangedInWordPress(wpOrderId: number) {
   const [o] = await db.select({ id: orders.id }).from(orders).where(eq(orders.wpOrderId, wpOrderId));
-  if (o && canWrite()) { w.orders.add(o.id); soon(1000); }
+  if (o && (await canWrite())) { w.orders.add(o.id); soon(1000); }
 }
-export function couponsChanged() { if (canWrite()) { w.coupons = true; soon(500); } }
+export async function couponsChanged() { if (await canWrite()) { w.coupons = true; soon(500); } }
 
 /** all: also everything marked due earlier and every open order, for the background check. */
 export async function flush(all: boolean): Promise<void> {
-  if (!canWrite()) return;
+  if (!(await canWrite())) return;
   const done = await locked("wpo", all ? 0 : 30, async () => {
     const ids = [...w.orders];
     w.orders.clear();
@@ -318,7 +321,7 @@ export const TOPICS = ["product.created", "product.updated", "product.deleted", 
 type Hook = { id: number; topic: string; status: string; delivery_url: string };
 /** Checks the key and makes the WooCommerce webhooks for this website. Webhooks of other services are not touched. */
 export async function connect(): Promise<Pushed> {
-  if (!canWrite()) return { ok: false, message: "Add WP_KEY and WP_SECRET to the server settings and restart first." };
+  if (!(await canWrite())) return { ok: false, message: "Press Connect to WordPress and approve first." };
   const url = `${siteUrl()}/api/wordpress`;
   try {
     const list = await wc<Hook[]>("GET", "webhooks?per_page=100");

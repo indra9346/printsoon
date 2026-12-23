@@ -97,7 +97,7 @@ export async function saveProduct(_: FormState, f: FormData): Promise<FormState>
   if (d.mode === "variant") await fromPrice(to);
   const [now] = await db.select({ wpId: products.wpId, published: products.published, wpHash: products.wpHash }).from(products).where(eq(products.id, to));
   // New products are sent once they are shown on the website.
-  if (canWrite() && now.published && (own || !now.wpId)) {
+  if ((await canWrite()) && now.published && (own || !now.wpId)) {
     if (!pid) { await db.update(products).set({ pushDue: d.mode !== "variant" }).where(eq(products.id, to)); }
     else if (now.wpId || d.mode !== "variant" || (await db.select({ id: variations.id }).from(variations).where(eq(variations.productId, to)).limit(1)).length) {
       const r = await pushProduct(to);
@@ -140,7 +140,7 @@ export async function savePrices(productId: number, changes: z.infer<typeof chan
     }
   });
   if (p.mode === "variant") await fromPrice(productId);
-  const r = canWrite() && p.published && changes.length + removed.length ? await pushProduct(productId) : null;
+  const r = (await canWrite()) && p.published && changes.length + removed.length ? await pushProduct(productId) : null;
   await clearCache();
   revalidatePath("/", "layout");
   return { ok: `Saved ${changes.length + removed.length} price ${changes.length + removed.length === 1 ? "change" : "changes"}${r && !r.ok ? " on this website" : ""}.${r ? ` ${r.message}` : ""}` };
@@ -171,7 +171,7 @@ export async function saveCoupon(_: FormState, f: FormData): Promise<FormState> 
   const row = { ...d, value: value.data, minTotal: d.minTotal ?? 0, expires: d.expires || null };
   if (cid) await db.update(coupons).set({ ...row, wpDue: true }).where(eq(coupons.id, cid));
   else await db.insert(coupons).values(row);
-  couponsChanged();
+  await couponsChanged();
   return saved();
 }
 export async function saveSettings(_: FormState, f: FormData): Promise<FormState> {
