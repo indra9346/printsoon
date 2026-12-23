@@ -15,8 +15,7 @@ Go live on a temporary address first. Your WordPress site keeps running until yo
 
 1. Open the site > **Databases > Hostinger MySQL > Create**. This adds `DATABASE_URL` to the app for you.
    If you type it yourself, use `127.0.0.1` and not `localhost`, which Hostinger says can fail with "Access denied".
-2. Open the database's page > **⋮ > Import data** and choose `database/printsoon.sql` from this project.
-   Import it once, into the empty database.
+2. Redeploy. The first time the site starts with an empty database it creates the tables and loads the products from `database/printsoon.sql` by itself. It never touches a database that already has tables.
 
 ## 3. Add the settings
 
