@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   openGraph: { siteName: "PrintSoon", type: "website", locale: "en_IN" },
   icons: { icon: "/brand/logo.png" },
 };
-export const viewport: Viewport = { themeColor: "#12294d" };
+export const viewport: Viewport = { themeColor: "#b5139c" };
 
 export default function Root({ children }: { children: React.ReactNode }) {
   return (

@@ -21,7 +21,7 @@ export function Listing({ items }: { items: Card[] }) {
         <p className="text-muted" aria-live="polite">{list.length} {list.length === 1 ? "product" : "products"}</p>
         <div className="flex flex-wrap items-center gap-4"><label className="flex items-center gap-2 font-medium"><input type="checkbox" className="size-4 accent-brand" checked={ready} onChange={(e) => setReady(e.target.checked)} />Ready to order</label><select aria-label="Sort products" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)} className="rounded-xl border border-navy/20 bg-white px-3 py-2.5 font-medium">{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
       </div>
-      {list.length ? <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">{list.slice(0, n).map((p, i) => <ProductCard key={p.id} p={p} priority={i < 4} />)}</div> : <p className="py-16 text-center text-muted">No products match. Try turning off the filter.</p>}
+      {list.length ? <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">{list.slice(0, n).map((p, i) => <ProductCard key={p.id} p={p} i={i} priority={i < 4} />)}</div> : <p className="py-16 text-center text-muted">No products match. Try turning off the filter.</p>}
       {n < list.length && <div className="mt-8 text-center"><button className="btn-line" onClick={() => setN(n + 24)}>Show more products</button></div>}
     </div>
   );

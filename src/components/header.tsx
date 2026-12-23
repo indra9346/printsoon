@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronDown, Copy, Gift, Heart, Menu, Search, ShoppingCart, Sparkles, Store, Truck, User, X } from "lucide-react";
+import { ChevronDown, Copy, Heart, Menu, Pause, PhoneCall, Play, Search, ShoppingCart, Sparkles, Store, Truck, User, X } from "lucide-react";
 import type { Card } from "@/lib/queries";
 import { rupees } from "@/lib/format";
 import { useStore } from "./store";
@@ -19,28 +19,22 @@ export function CopyCode({ code, className = "" }: { code: string; className?: s
   );
 }
 
+/** Offers glide past in one line; they stop while pointed at, or with the pause button. */
 export function Announcements({ items, coupon }: { items: string[]; coupon: { code: string; text: string } | null }) {
-  const all = [...(coupon ? [coupon.text] : []), ...items];
-  const [i, setI] = useState(0);
-  const [hold, setHold] = useState(false);
-  const n = all.length;
-  useEffect(() => {
-    if (hold || n < 2) return;
-    const t = setTimeout(() => setI((i + 1) % n), 4500);
-    return () => clearTimeout(t);
-  }, [i, hold, n]);
-  if (!n) return null;
+  const [held, setHeld] = useState(false);
+  if (!items.length && !coupon) return null;
+  const chars = items.join("").length + (coupon?.text.length ?? 0);
+  const times = Math.max(1, Math.ceil(220 / (chars + 12 * items.length + 12)));
+  const line = (copy: boolean) => Array.from({ length: times }, (_, k) => (
+    <span key={k} aria-hidden={copy || k > 0 || undefined} className="flex shrink-0 items-center">
+      {coupon && <span className="flex items-center gap-2.5 px-7">{coupon.text}{copy || k > 0 ? <b className="rounded-full bg-white px-3 py-0.5 text-xs text-brand-dark">{coupon.code}</b> : <CopyCode code={coupon.code} className="rounded-full bg-white px-3 py-0.5 text-xs text-brand-dark" />}</span>}
+      {items.map((t) => <span key={t} className="px-7">{t}</span>)}
+    </span>
+  ));
   return (
-    <div role="region" aria-label="Offers" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} onFocus={() => setHold(true)} onBlur={() => setHold(false)} className="relative bg-navy text-white">
-      <div className="mx-auto flex h-11 max-w-3xl items-center justify-between px-3 text-[13px] font-semibold">
-        <button aria-label="Previous offer" onClick={() => setI((i + n - 1) % n)} className="p-2"><ArrowLeft className="size-4" /></button>
-        <p key={i} className="flex animate-rise items-center gap-2 text-center">
-          <Gift className="size-4 shrink-0 text-brand" />{all[i]}
-          {coupon && i === 0 && <CopyCode code={coupon.code} className="rounded-md bg-brand-dark px-3 py-1 text-xs" />}
-        </p>
-        <button aria-label="Next offer" onClick={() => setI((i + 1) % n)} className="p-2"><ArrowRight className="size-4" /></button>
-      </div>
-      {!hold && n > 1 && <span key={`p${i}`} className="absolute bottom-0 left-0 h-0.5 w-full origin-left animate-progress bg-brand" />}
+    <div role="region" aria-label="Offers" className="ps-strip relative flex h-10 items-center overflow-hidden text-[15px] font-bold text-white">
+      <div className={`ps-marquee ${held ? "held" : ""}`} style={{ "--time": `${Math.max(20, times * (chars + 12) * 0.14)}s` } as React.CSSProperties}>{line(false)}{line(true)}</div>
+      <button aria-label={held ? "Play offers" : "Pause offers"} onClick={() => setHeld(!held)} className="absolute right-1 grid size-8 place-items-center rounded-full bg-[#c0006c]">{held ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}</button>
     </div>
   );
 }
@@ -60,8 +54,8 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
   return (
     <form role="search" className="relative w-full" onSubmit={(e) => { e.preventDefault(); if (q.trim()) { router.push(`/search?q=${encodeURIComponent(q.trim())}`); close(); } }} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setShow(false)} onKeyDown={(e) => e.key === "Escape" && setShow(false)}>
       <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
-      <input type="search" aria-label="Search products" placeholder="What are you looking for?" value={q} onChange={(e) => { setQ(e.target.value); setShow(true); }} onFocus={() => setShow(true)} className="h-11 w-full rounded-full border border-navy/15 bg-mist/60 pl-11 pr-24 text-sm placeholder:text-muted focus:border-brand focus:bg-white focus:outline-none" />
-      <button className="absolute right-1 top-1 h-9 rounded-full bg-navy px-5 text-sm font-bold text-white hover:brightness-125">Search</button>
+      <input type="search" aria-label="Search products" placeholder="What are you looking for?" value={q} onChange={(e) => { setQ(e.target.value); setShow(true); }} onFocus={() => setShow(true)} className="ps-search h-12 w-full rounded-full pl-11 pr-32 text-[15px] placeholder:text-navy/80" />
+      <button className="btn-brand absolute right-0 top-0 !min-h-0 h-[45px] !px-8 !py-0">Search</button>
       {show && q.trim().length > 1 && (
         <ul className="absolute inset-x-0 top-full z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-white p-2 shadow-2xl ring-1 ring-navy/10">
           {hits.map((p) => (
@@ -78,9 +72,9 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
   );
 }
 
-const Badge = ({ n }: { n: number }) => <span className="absolute -right-2 -top-2 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-black px-1 text-[10px] font-bold text-white">{n}</span>;
+const Badge = ({ n }: { n: number }) => <span className="absolute -right-2 -top-2 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{n}</span>;
 
-export function Header({ menu, admin }: { menu: MenuGroup[]; admin: boolean }) {
+export function Header({ menu, admin, phone, whatsapp }: { menu: MenuGroup[]; admin: boolean; phone: string; whatsapp: string }) {
   const { cart, wish, open } = useStore();
   const path = usePathname();
   const drawer = useRef<HTMLDialogElement>(null);
@@ -91,14 +85,15 @@ export function Header({ menu, admin }: { menu: MenuGroup[]; admin: boolean }) {
   const leave = () => { timer.current = setTimeout(() => setActive(null), 140); };
   useEffect(() => { drawer.current?.close(); setActive(null); setSearching(false); }, [path]);
   return (
-    <header className="sticky top-0 z-40 bg-white shadow-[0_1px_3px_rgb(0_0_0/0.1)]">
-      <div className="mx-auto flex h-[68px] max-w-[1360px] items-center justify-between gap-4 px-4">
+    <header className="sticky top-0 z-40 bg-white/[.97] shadow-[0_1px_0_rgb(124_58_237/0.14),0_10px_30px_-22px_rgb(124_58_237/0.5)]">
+      <div className="mx-auto flex h-[60px] max-w-[1360px] min-[1100px]:h-[82px] items-center justify-between gap-4 px-4">
         <button aria-label="Open menu" onClick={() => drawer.current?.showModal()} className="p-2 min-[1100px]:hidden"><Menu className="size-6" /></button>
-        <Link href="/" aria-label="PrintSoon home" className="shrink-0"><Image src="/brand/logo.png" alt="PrintSoon – Your print partner" width={266} height={153} priority className="h-14 w-auto" /></Link>
+        <Link href="/" aria-label="PrintSoon home" className="shrink-0"><Image src="/brand/logo.png" alt="PrintSoon – Your print partner" width={266} height={153} priority className="h-12 w-auto min-[1100px]:h-[74px]" /></Link>
         <div className="hidden max-w-xl flex-1 min-[1100px]:block"><SearchBox /></div>
+        <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener" className="group hidden items-center gap-3 min-[1240px]:flex"><span className="grid size-12 place-items-center rounded-full bg-mist text-brand transition group-hover:bg-brand group-hover:text-white"><PhoneCall className="size-5" /></span><span className="text-[15px] leading-6">Hotline: <b>{phone}</b><span className="block text-sm text-muted">Place your order on whatsapp</span></span></a>
         <nav aria-label="Account and cart" className="flex items-center gap-5">
           <button aria-label="Search" aria-expanded={searching} onClick={() => setSearching(!searching)} className="min-[1100px]:hidden"><Search className="size-6" /></button>
-          {admin && <Link href="/admin" className="rounded-full bg-navy px-4 py-2 text-xs font-bold text-white hover:brightness-125">Admin</Link>}
+          {admin && <Link href="/admin" className="rounded-full bg-brand-dark px-4 py-2 text-xs font-bold text-white hover:brightness-110">Admin</Link>}
           <Link href="/account" aria-label="My account" className="hidden hover:text-brand min-[1100px]:block"><User className="size-6" /></Link>
           <Link href="/wishlist" aria-label={`Wishlist, ${wish.length} items`} className="relative hidden hover:text-brand min-[1100px]:block"><Heart className="size-6" /><Badge n={wish.length} /></Link>
           <button aria-label={`Cart, ${cart.count} items`} onClick={open} className="relative mr-2 hover:text-brand"><ShoppingCart className="size-6" /><Badge n={cart.count} /></button>
@@ -106,20 +101,20 @@ export function Header({ menu, admin }: { menu: MenuGroup[]; admin: boolean }) {
       </div>
       {searching && <div className="px-4 pb-3 min-[1100px]:hidden"><SearchBox onDone={() => setSearching(false)} /></div>}
 
-      <nav aria-label="Product categories" className="menu-bar hidden border-t border-line min-[1100px]:block">
-        <ul className="mx-auto flex max-w-[1720px] items-center justify-center gap-[clamp(3px,2.6vw-23px,26px)] px-3 font-nav text-[clamp(10.5px,2.2vw-16.5px,11.5px)] xl:text-[clamp(11.5px,0.86vw,16px)] font-semibold text-black">
+      <nav aria-label="Product categories" className="menu-bar hidden min-[1100px]:block">
+        <ul className="mx-auto flex max-w-[1720px] items-center justify-center gap-[clamp(3px,2.6vw-23px,26px)] px-3 font-nav text-[clamp(10.5px,2.2vw-16.5px,11.5px)] xl:text-[clamp(11.5px,0.86vw,16px)] font-semibold text-navy">
           {menu.map((g, i) => {
             const on = active === g.id;
             return (
               <li key={g.id} className="relative" onMouseEnter={() => enter(g.id)} onMouseLeave={leave} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setActive((a) => (a === g.id ? null : a))} onKeyDown={(e) => { if (e.key === "Escape") { setActive(null); e.currentTarget.querySelector("button")?.focus(); } }}>
                 <div className="flex items-center whitespace-nowrap py-3">
-                  <Link href={`/${g.slug}`} aria-current={path === `/${g.slug}` ? "page" : undefined} className={`relative after:absolute after:-bottom-1 after:left-0 after:h-[3px] after:rounded after:bg-[linear-gradient(90deg,#e2007f,#7c3aed)] after:transition-all ${on || path === `/${g.slug}` ? "after:w-full" : "after:w-0"}`}>{g.label}</Link>
+                  <Link href={`/${g.slug}`} aria-current={path === `/${g.slug}` ? "page" : undefined} className={`menu-link ${on || path === `/${g.slug}` ? "on" : ""}`}>{g.label}</Link>
                   <button aria-label={`Show ${g.label}`} aria-expanded={on} aria-controls={`menu-${g.id}`} onClick={() => setActive(on ? null : g.id)} className="py-1 pl-0.5"><ChevronDown className={`size-4 transition-transform ${on ? "rotate-180" : ""}`} strokeWidth={1.6} /></button>
                 </div>
                 <div id={`menu-${g.id}`} hidden={!on} className={`absolute top-full z-50 w-60 overflow-hidden rounded-b-[18px] bg-[linear-gradient(#fff_70%,#fbf5ff)] shadow-[0_26px_50px_-20px_rgb(124_58_237/0.45)] ${i > menu.length - 3 ? "right-0" : "left-[-18px]"}`}>
                   <div className="menu-stripe h-1" />
                   <ul className="max-h-[70vh] overflow-y-auto py-2.5 text-[15px] font-normal">
-                    {g.items.map((it) => <li key={it.slug}><Link href={`/product/${it.slug}`} onClick={() => setActive(null)} className="block px-5 py-1.5 leading-5 transition-all hover:bg-[#fbf5ff] hover:pl-6 hover:text-[#c0006c]">{it.label}</Link></li>)}
+                    {g.items.map((it) => <li key={it.slug}><Link href={`/product/${it.slug}`} onClick={() => setActive(null)} className="menu-item px-5 py-1.5 leading-5">{it.label}</Link></li>)}
                   </ul>
                 </div>
               </li>
@@ -128,7 +123,7 @@ export function Header({ menu, admin }: { menu: MenuGroup[]; admin: boolean }) {
         </ul>
       </nav>
 
-      <dialog ref={drawer} aria-label="Menu" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()} className="m-0 h-dvh max-h-none w-[86%] max-w-sm bg-white p-0 text-navy backdrop:bg-navy/50">
+      <dialog ref={drawer} aria-label="Menu" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()} className="m-0 h-dvh max-h-none ps-drawer w-[88%] max-w-[360px] p-0 text-navy backdrop:bg-navy/50">
         <div className="flex items-center justify-between border-b border-line p-3"><Image src="/brand/logo.png" alt="PrintSoon" width={266} height={153} className="h-12 w-auto" /><button aria-label="Close menu" onClick={() => drawer.current?.close()} className="p-2"><X /></button></div>
         <div className="menu-stripe h-1" />
         {menu.map((g) => (

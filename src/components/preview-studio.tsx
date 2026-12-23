@@ -54,7 +54,7 @@ export function PreviewStudio() {
   const [file, setFile] = useState<File | null>(null);
   const [src, setSrc] = useState("");
   const [text, setText] = useState("");
-  const [textColor, setTextColor] = useState("#f4531f");
+  const [textColor, setTextColor] = useState("#e6007e");
   const [strip, setStrip] = useState(true);
   const [logo, setLogo] = useState("/brand/logo.png");
   const [kind, setKind] = useState<Kind>("tshirt");

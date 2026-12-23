@@ -56,7 +56,7 @@ export function CheckoutForm({ online, payLater, user }: { online: boolean; payL
       await loadRazorpay();
       const z = r.razorpay;
       const box = new window.Razorpay!({
-        key: z.key, order_id: z.order, amount: z.amount, currency: "INR", name: "PrintSoon", prefill: { name: z.name, email: z.email, contact: z.phone }, theme: { color: "#12294d" },
+        key: z.key, order_id: z.order, amount: z.amount, currency: "INR", name: "PrintSoon", prefill: { name: z.name, email: z.email, contact: z.phone }, theme: { color: "#e6007e" },
         handler: async (p: RzpResult) => { // Paid, but our server did not answer: the order page asks Razorpay again.
           const c = await confirmRazorpay(p.razorpay_order_id, p.razorpay_payment_id, p.razorpay_signature).catch(() => ({ ok: true as const })); if ("error" in c) { setError(c.error); setBusy(false); } else done(); },
         modal: { ondismiss: () => { setBusy(false); setError("Payment was not completed. Your cart is saved, so you can try again."); } },
@@ -82,7 +82,7 @@ export function CheckoutForm({ online, payLater, user }: { online: boolean; payL
           {!online && !payLater && <p className="text-sm text-red-700">Payments are being set up. Please contact us to order.</p>}
         </fieldset>
       </div>
-      <aside className="h-fit rounded-2xl bg-mist/70 p-5 lg:sticky lg:top-36">
+      <aside className="ps-sum h-fit p-5 lg:!sticky lg:top-36">
         <h2 className="mb-4 text-lg font-bold">Order summary</h2>
         <ul className="space-y-3 border-b border-navy/10 pb-4">{cart.lines.map((l) => <li key={l.id} className="flex gap-3 text-sm"><span className="relative size-14 shrink-0 overflow-hidden rounded-lg bg-white">{l.image && <Image src={l.image} alt="" fill sizes="56px" className="object-cover" />}</span><span className="flex-1"><b>{l.name}</b><span className="block text-xs text-muted">{l.pieces} pieces</span>{l.problem && <span className="block text-xs font-semibold text-red-700">{l.problem}</span>}</span><b>{rupees(l.total)}</b></li>)}</ul>
         <div className="my-4 flex gap-2"><input aria-label="Coupon code" placeholder="Coupon code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className="field !py-2.5" /><button type="button" className="btn-line !min-h-0 !px-4 !py-2" onClick={() => setCoupon(coupon && coupon === code.trim() ? "" : code.trim())}>{coupon && coupon === code.trim() ? "Remove" : "Apply"}</button></div>

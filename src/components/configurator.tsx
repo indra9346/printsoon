@@ -25,7 +25,7 @@ async function upload(f: File): Promise<Up> {
 
 function Step({ n, title, tag, children, plain }: { n: number; title: string; tag?: React.ReactNode; children: React.ReactNode; plain?: boolean }) {
   return (
-    <section aria-label={title} className={plain ? "" : "rounded-2xl border border-line bg-mist/50 p-4"}>
+    <section aria-label={title} className={plain ? "" : "ps-soft p-4"}>
       <div className="mb-4 flex items-center gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-peach text-xs font-bold text-brand-dark ring-1 ring-brand/20">{n}</span><h2 className="flex-1 text-[15px] font-semibold">{title}</h2>{tag && <span className="max-w-[55%] truncate rounded-full bg-brand-dark px-3 py-1 text-xs font-bold text-white">{tag}</span>}</div>
       {children}
     </section>
