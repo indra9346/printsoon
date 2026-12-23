@@ -1,6 +1,6 @@
 import "server-only";
 import { randomInt } from "node:crypto";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import type { Cart } from "./cart";
 import { shippingFor, type Settings } from "./config";
 import { db } from "./db";
@@ -59,9 +59,29 @@ export async function markPaid(razorpayOrder: string, payment: string) {
   return o ?? null;
 }
 
+/**
+ * Asks Razorpay about unpaid online orders, for when its message never arrived and the customer closed the page.
+ * With an id only that order is checked, otherwise every order of the last 5 days.
+ */
+export async function checkPayments(id?: number) {
+  if (!razorpayReady()) return;
+  const open = await db.select({ order: orders.razorpayOrder }).from(orders).where(and(eq(orders.paid, false), eq(orders.method, "razorpay"), sql`${orders.razorpayOrder} is not null and ${orders.createdAt} > now() - interval 5 day`, id ? eq(orders.id, id) : undefined)).orderBy(desc(orders.id)).limit(50);
+  for (const { order } of open) {
+    const r = await razorpay(`orders/${order}/payments`);
+    if (!r.ok) { console.error("Razorpay payment check failed:", r.status); return; }
+    const paid = ((await r.json()) as { items: { id: string; status: string }[] }).items.find((p) => p.status === "captured");
+    if (paid) await markPaid(order!, paid.id);
+  }
+}
+
+const razorpay = (path: string, body?: object) => fetch(`https://api.razorpay.com/v1/${path}`, {
+  method: body ? "POST" : "GET", body: body && JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(body ? 15000 : 8000),
+  headers: { authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`, "content-type": "application/json" },
+});
+
 export async function razorpayCreate(amount: number, receipt: string) {
-  const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");
-  const r = await fetch("https://api.razorpay.com/v1/orders", { method: "POST", headers: { authorization: `Basic ${auth}`, "content-type": "application/json" }, body: JSON.stringify({ amount, currency: "INR", receipt }), signal: AbortSignal.timeout(15000) });
+  // Collect the money at once, whatever the account's own setting is. Money that is only held goes back to the customer.
+  const r = await razorpay("orders", { amount, currency: "INR", receipt, payment: { capture: "automatic", capture_options: { automatic_expiry_period: 7200, manual_expiry_period: 7200, refund_speed: "normal" } } });
   if (!r.ok) {
     console.error("Razorpay order failed:", r.status);
     return null;

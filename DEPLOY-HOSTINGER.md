@@ -45,6 +45,10 @@ Press **Restart** after changing any of them. Never put these values in GitHub.
 Razorpay > **Webhooks > Add**: address `https://YOUR-ADDRESS/api/razorpay/webhook`, the same secret as above, event **payment.captured**.
 Place a test order with test keys. It should show as Paid in the admin. Then switch to live keys.
 
+The WordPress shop already uses Razorpay, so use the same account. Both shops can share it: each ignores the other's payments.
+Add this website under Razorpay > Account & Settings > **Business website detail** before using live keys.
+If Razorpay's message ever gets lost, the shop asks Razorpay itself every 4 minutes and when the customer opens the order page.
+
 ## 6. Connect both admins
 
 The new admin and the WordPress admin can work together. The shop keeps its own database, so it stays fast when WordPress is slow or down.

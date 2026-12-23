@@ -57,7 +57,8 @@ export function CheckoutForm({ online, payLater, user }: { online: boolean; payL
       const z = r.razorpay;
       const box = new window.Razorpay!({
         key: z.key, order_id: z.order, amount: z.amount, currency: "INR", name: "PrintSoon", prefill: { name: z.name, email: z.email, contact: z.phone }, theme: { color: "#12294d" },
-        handler: async (p: RzpResult) => { const c = await confirmRazorpay(p.razorpay_order_id, p.razorpay_payment_id, p.razorpay_signature); if ("error" in c) { setError(c.error); setBusy(false); } else done(); },
+        handler: async (p: RzpResult) => { // Paid, but our server did not answer: the order page asks Razorpay again.
+          const c = await confirmRazorpay(p.razorpay_order_id, p.razorpay_payment_id, p.razorpay_signature).catch(() => ({ ok: true as const })); if ("error" in c) { setError(c.error); setBusy(false); } else done(); },
         modal: { ondismiss: () => { setBusy(false); setError("Payment was not completed. Your cart is saved, so you can try again."); } },
       });
       box.open();

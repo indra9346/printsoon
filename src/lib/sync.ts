@@ -5,6 +5,7 @@ import path from "node:path";
 import { and, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { db } from "./db";
 import { rupees } from "./format";
+import { siteUrl } from "./mail";
 import { clearCache } from "./queries";
 import { categories, productCategories, products, settings, variations } from "./schema";
 import { token } from "./security";
@@ -237,10 +238,13 @@ async function drain() {
   if (q.ids.size) q.timer = setTimeout(drain, 100);
 }
 
-/** Checks every 5 minutes whether a full check is due. Started once per server process. */
+/** Every 4 minutes: keeps the site awake, looks for missed payments, and checks whether a full check with WordPress is due. Started once per server process. */
 export function startTimer() {
   if (g.__wpt) return;
   const tick = async () => {
+    // Hostinger stops a site after 5 minutes without a visitor, and with it these checks.
+    if (siteUrl().startsWith("https")) await fetch(`${siteUrl()}/api/cart`, { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => {});
+    try { await (await import("./orders")).checkPayments(); } catch (e) { console.error("Payment check", e instanceof Error ? e.message : e); }
     try {
       if (!wpUrl()) return;
       const { flush } = await import("./wp-push");
@@ -249,7 +253,7 @@ export function startTimer() {
       if (o.auto && Date.now() - Date.parse(s.startedAt ?? "2000-01-01") >= o.hours * 3600_000) await syncAll();
     } catch (e) { console.error("WordPress timer", e instanceof Error ? e.message : e); }
   };
-  g.__wpt = setInterval(tick, 300_000);
+  g.__wpt = setInterval(tick, 240_000);
   setTimeout(tick, 60_000).unref();
   g.__wpt.unref();
 }

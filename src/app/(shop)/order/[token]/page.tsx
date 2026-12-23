@@ -7,13 +7,19 @@ import { PageHead } from "@/components/page-head";
 import { FLOW, STATUS } from "@/lib/config";
 import { db } from "@/lib/db";
 import { day, rupees } from "@/lib/format";
+import { checkPayments } from "@/lib/orders";
 import { getSettings } from "@/lib/queries";
 import { orderItems, orders } from "@/lib/schema";
 export const metadata: Metadata = { title: "Your Order", robots: { index: false }, referrer: "no-referrer" };
 export default async function Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const [o] = /^[a-f0-9]{64}$/.test(token) ? await db.select().from(orders).where(eq(orders.token, token)) : [];
+  const find = async () => (/^[a-f0-9]{64}$/.test(token) ? await db.select().from(orders).where(eq(orders.token, token)) : [])[0];
+  let o = await find();
   if (!o) notFound();
+  if (!o.paid && o.razorpayOrder) {
+    await checkPayments(o.id).catch((e) => console.error("Payment check", e.message));
+    o = await find();
+  }
   const [items, s] = [await db.select().from(orderItems).where(eq(orderItems.orderId, o.id)), await getSettings()];
   const at = FLOW.indexOf(o.status);
   return (
