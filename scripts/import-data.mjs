@@ -17,12 +17,12 @@ try {
   if (d.categories.length) await c.query("INSERT INTO categories (id,name,slug,parent_id) VALUES ? ON DUPLICATE KEY UPDATE name=VALUES(name),slug=VALUES(slug),parent_id=VALUES(parent_id)", [d.categories.map((x) => [x.id, x.name, x.slug, x.parent])]);
   const cols = ["id", "name", "slug", "short", "description", "mode", "price", "regular", "min_qty", "size_option", "options", "images", "in_stock", "best_seller", "position", "wp_id"];
   await c.query(`INSERT INTO products (${cols}) VALUES ? ON DUPLICATE KEY UPDATE ${cols.slice(1).map((k) => `${k}=VALUES(${k})`)}`, [
-    d.products.map((p) => [p.id, p.name, p.slug, p.short, p.description, p.mode, p.price, p.regular, p.minQty, p.sizeOption, j(p.options), j(p.images), p.inStock, p.bestSeller ?? 0, p.position, p.id]),
+    d.products.map((p) => [p.id, p.name, p.slug, p.short, p.description, p.mode, p.price, p.regular, p.minQty ?? 1, p.sizeOption, j(p.options), j(p.images), p.inStock, p.bestSeller ?? 0, p.position, p.id]),
   ]);
   const pc = d.products.flatMap((p) => p.categories.map((k) => [p.id, k]));
   await c.query("INSERT INTO product_categories (product_id,category_id) VALUES ?", [pc]);
-  const v = d.products.flatMap((p) => p.variations.map((x) => [p.id, j(x.attrs), x.price, x.regular]));
-  for (let i = 0; i < v.length; i += 500) await c.query("INSERT INTO variations (product_id,attrs,price,regular) VALUES ?", [v.slice(i, i + 500)]);
+  const v = d.products.flatMap((p) => p.variations.map((x) => [p.id, j(x.attrs), x.price, x.regular, x.wpId ?? null]));
+  for (let i = 0; i < v.length; i += 500) await c.query("INSERT INTO variations (product_id,attrs,price,regular,wp_id) VALUES ?", [v.slice(i, i + 500)]);
   await c.query("INSERT INTO menu (label,slug,items) VALUES ?", [d.menu.map((m) => [m.label, m.slug, j(m.items)])]);
   await c.query("INSERT INTO pages (slug,title,body,products) VALUES ?", [d.pages.map((p) => [p.slug, p.title, p.body, p.products ? j(p.products) : null])]);
   await c.query("INSERT INTO posts (slug,title,excerpt,body,image,date) VALUES ?", [d.posts.map((p) => [p.slug, p.title, p.excerpt, p.body, p.image, p.date])]);

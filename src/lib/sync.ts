@@ -73,16 +73,16 @@ async function getAll<T extends { id: number }>(q: string): Promise<T[]> {
 }
 
 /** One change at a time across all server processes. Returns BUSY when another run holds the lock. */
-const BUSY = Symbol("busy");
-async function locked<T>(wait: number, fn: () => Promise<T>): Promise<T | typeof BUSY> {
+export const BUSY: unique symbol = Symbol("busy");
+export async function locked<T>(name: "wp" | "wpo", wait: number, fn: () => Promise<T>): Promise<T | typeof BUSY> {
   return db.transaction(async (tx) => {
-    const [rows] = (await tx.execute(sql`SELECT GET_LOCK(CONCAT(DATABASE(), ':wp'), ${wait}) AS got`)) as unknown as [{ got: number }[]];
+    const [rows] = (await tx.execute(sql`SELECT GET_LOCK(CONCAT(DATABASE(), ':', ${name}), ${wait}) AS got`)) as unknown as [{ got: number }[]];
     if (Number(rows[0]?.got) !== 1) return BUSY;
-    try { return await fn(); } finally { await tx.execute(sql`SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':wp'))`); }
+    try { return await fn(); } finally { await tx.execute(sql`SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':', ${name}))`); }
   });
 }
 
-async function picture(url: string): Promise<string | null> {
+export async function picture(url: string): Promise<string | null> {
   const name = mediaName(url);
   if (/^[a-z0-9_-]+\.webp$/.test(name) && await fs.access(path.join(/*turbopackIgnore: true*/ process.cwd(), "public", "media", name)).then(() => true, () => false)) return `/media/${name}`;
   const file = `${createHash("sha256").update(uploadPath(url)).digest("hex").slice(0, 32)}.webp`;
@@ -153,15 +153,19 @@ async function syncCategories() {
   return problems;
 }
 
+/** One product as WordPress shows it to customers, or null when it is not visible there. */
+export async function readProduct(wpId: number) {
+  const [found, vars] = await Promise.all([get<WooProduct[]>(`products?include=${wpId}`), getAll<WooVariation>(`products?type=variation&parent=${wpId}`)]);
+  const product = found.data.find((x) => x.id === wpId);
+  return product ? { product, vars: new Map(vars.map((v) => [v.id, v])) } : null;
+}
 /** One product, right now. Waits its turn if a full check is running. */
 export async function syncProduct(wpId: number): Promise<{ ok: boolean; message: string; busy?: boolean }> {
   try {
-    const r = await locked(20, async () => {
-      const [found, vars] = await Promise.all([get<WooProduct[]>(`products?include=${wpId}`), getAll<WooVariation>(`products?type=variation&parent=${wpId}`)]);
-      const p = found.data.find((x) => x.id === wpId);
-      if (!p) return (await hide([wpId]))[0] ?? null;
-      const m = new Map(vars.map((v) => [v.id, v]));
-      const c = convert(p, (id) => m.get(id));
+    const r = await locked("wp", 20, async () => {
+      const now = await readProduct(wpId);
+      if (!now) return (await hide([wpId]))[0] ?? null;
+      const c = convert(now.product, (id) => now.vars.get(id));
       if (c.categories.length && (await db.select({ id: categories.id }).from(categories).where(inArray(categories.id, c.categories))).length < c.categories.length) await syncCategories();
       return apply(c);
     });
@@ -176,7 +180,7 @@ export async function syncProduct(wpId: number): Promise<{ ok: boolean; message:
 
 /** Everything. Several minutes at most; the shop keeps selling from its own database meanwhile. */
 export async function syncAll(): Promise<boolean> {
-  const done = await locked(0, async () => {
+  const done = await locked("wp", 0, async () => {
     await patch({ running: true, startedAt: new Date().toISOString(), message: "Reading products from WordPress…" });
     const changes: string[] = [], problems: string[] = [];
     try {
@@ -239,6 +243,8 @@ export function startTimer() {
   const tick = async () => {
     try {
       if (!wpUrl()) return;
+      const { flush } = await import("./wp-push");
+      await flush(true);
       const [o, s] = await Promise.all([getOptions(), getState()]);
       if (o.auto && Date.now() - Date.parse(s.startedAt ?? "2000-01-01") >= o.hours * 3600_000) await syncAll();
     } catch (e) { console.error("WordPress timer", e instanceof Error ? e.message : e); }

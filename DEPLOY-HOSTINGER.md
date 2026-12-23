@@ -27,6 +27,7 @@ Site dashboard > **Environment variables**:
 | `SITE_URL` | The full address with `https://` and no slash at the end |
 | `UPLOAD_DIR` | `/home/YOUR_USERNAME/printsoon-uploads` (your username is shown in hPanel) |
 | `WP_URL` | The address of your WordPress site, such as `https://printsoon.in`. Products are copied from it. Must differ from `SITE_URL` |
+| `WP_KEY`, `WP_SECRET` | WooCommerce key, see step 6. Leave empty at first |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay > Account & Settings > API keys. Start with test keys |
 | `RAZORPAY_WEBHOOK_SECRET` | A long random text you make up |
 | `SMTP_HOST`, `SMTP_PORT` | `smtp.hostinger.com` and `465` |
@@ -45,17 +46,29 @@ Press **Restart** after changing any of them. Never put these values in GitHub.
 Razorpay > **Webhooks > Add**: address `https://YOUR-ADDRESS/api/razorpay/webhook`, the same secret as above, event **payment.captured**.
 Place a test order with test keys. It should show as Paid in the admin. Then switch to live keys.
 
-## 6. Connect the WordPress admin
+## 6. Connect both admins
 
-WordPress stays the place where products are edited, if you want that. The shop copies products, prices, stock, pictures and categories into its own database, so it stays fast when WordPress is slow or down. It never writes to WordPress.
+The new admin and the WordPress admin can work together. The shop keeps its own database, so it stays fast when WordPress is slow or down.
 
-1. Set `WP_URL` and restart.
-2. In the new admin open **WordPress** and press **Sync now**. It takes a minute or two.
-3. For instant updates, follow the steps under **Instant updates** on that page: four webhooks in WooCommerce, with the address and secret shown there. WooCommerce sends them in the background, usually within a minute of saving.
-4. The shop also checks everything by itself every 6 hours. You can change this on the same page.
+1. Set `WP_URL` and restart. In the new admin open **WordPress** and press **Sync now**. This already works without a key, reading only.
+2. In WordPress open **WooCommerce > Settings > Advanced > REST API > Add key**: an administrator, permission **Read/Write**. Copy both values straight away, they are shown once.
+3. Add them as `WP_KEY` (Consumer key) and `WP_SECRET` (Consumer secret) and restart.
+4. In the new admin open **WordPress** and press **Connect both ways**. This makes the ten WooCommerce webhooks for you.
+5. In **WooCommerce > Settings > Emails** switch off the customer emails. The new website sends them, so customers would get everything twice.
 
-A product you edit in the new admin stops following WordPress, so your change is kept. Its page has a button to follow WordPress again.
-Orders, customers, coupons, reviews, menu, pages and blog are managed only in the new admin.
+| What | New admin to WordPress | WordPress to new admin |
+| --- | --- | --- |
+| Product name, texts, price, stock, categories, pictures, option values | At once when saved | Usually within a minute |
+| New products | Yes, once "Show on website" is ticked | Yes |
+| New orders | Yes, in the background | No. Orders placed in the old WordPress shop stay there |
+| Order status | At once | Usually within a minute, and the customer is emailed |
+| Coupons | Yes | Yes, if they use rules this shop has |
+
+- Anything WordPress misses is sent again every 5 minutes. The shop also compares all products every 6 hours.
+- WordPress has fewer order steps. Design approval, Printing and Shipped all show there as Processing.
+- Changed in both places at once: the new admin asks which version of the product to keep.
+- A price removed in the new admin is switched off in WordPress, not deleted. Adding or renaming a whole option is done in WordPress.
+- Only in the new admin: "Show on website", best-seller score, minimum quantity, "first order only" coupons, tracking, reviews, messages, menu, pages and blog.
 
 ## 7. Check that uploads survive
 
@@ -66,7 +79,7 @@ If it is gone, do not go live yet. Ask Hostinger support for a permanent folder 
 ## 8. Switch printsoon.in to the new site
 
 **Decide about WordPress first.** Two websites cannot share one address:
-- *Keep WordPress for editing products:* move it to its own address, such as `wp.printsoon.in`, before step 4 below, then set `WP_URL` to that address and change the four webhooks if their address changes. Do not delete it.
+- *Keep WordPress for editing products:* move it to its own address, such as `wp.printsoon.in`, before step 4 below, then set `WP_URL` to that address and press **Connect both ways** again. Do not delete it.
 - *Stop using WordPress:* leave `WP_URL` empty. Everything is managed in the new admin.
 
 
@@ -77,7 +90,7 @@ Hostinger cannot replace a WordPress site in place, and removing a site **cannot
 3. If printsoon.in is the main domain of the plan, set another domain as main.
 4. Remove the WordPress website from printsoon.in (only after it is moved or no longer needed). Leave **Delete email service** unticked.
 5. Create the Web App again on printsoon.in, or connect the domain to the app you already have.
-6. Set `SITE_URL=https://printsoon.in`, restart, and update the addresses of the Razorpay and WooCommerce webhooks.
+6. Set `SITE_URL=https://printsoon.in`, restart, update the Razorpay webhook address, press **Connect both ways** again, and delete the old PrintSoon webhooks in WooCommerce that point to the temporary address.
 7. Check that email still works, and submit `https://printsoon.in/sitemap.xml` in Google Search Console.
 
 Old WordPress product, category and page addresses keep working.

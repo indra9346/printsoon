@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { send, siteUrl } from "@/lib/mail";
 import { clearCache, getSettings } from "@/lib/queries";
 import { coupons, menu, messages, orders, pages, posts, productCategories, products, reviews, settings, variations, type Attrs, type Option, type OrderStatus } from "@/lib/schema";
+import { canWrite, couponsChanged, orderChanged, pushProduct } from "@/lib/wp-push";
 import type { FormState } from "./shop";
 
 const clean = (h: string) => sanitizeHtml(h, { allowedTags: ["p", "br", "b", "strong", "i", "em", "u", "h2", "h3", "h4", "ul", "ol", "li", "a", "table", "thead", "tbody", "tr", "td", "th", "blockquote", "img"], allowedAttributes: { a: ["href"], img: ["src", "alt"], td: ["colspan", "rowspan"] }, allowedSchemes: ["https", "mailto", "tel"] });
@@ -31,6 +32,7 @@ export async function saveOrder(_: FormState, f: FormData): Promise<FormState> {
   const [o] = await db.select().from(orders).where(eq(orders.id, d.id));
   if (!o) return { error: "Order not found." };
   await db.update(orders).set({ status: d.status, tracking: d.tracking || null, paid: d.paid }).where(eq(orders.id, d.id));
+  await orderChanged(d.id);
   let mailed = "";
   if (d.email && d.status !== o.status) {
     const ok = await send(o.email, `Order ${o.number}: ${STATUS[d.status]}`, [`Hi ${o.address.name},`, `Your order ${o.number} is now: ${STATUS[d.status]}.`, ...(d.tracking ? [`Tracking: ${d.tracking}`] : [])], { label: "View your order", url: `${siteUrl()}/order/${o.token}` });
@@ -73,13 +75,16 @@ export async function saveProduct(_: FormState, f: FormData): Promise<FormState>
   const { price, regular, ...rest } = d;
   const row = { ...rest, short: clean(d.short), description: clean(d.description), sizeOption: d.sizeOption || null, options: opts, images: imgs.data, ...(d.mode === "flat" ? { price, regular: regular && price && regular > price ? regular : price } : d.mode === "quote" ? { price: null, regular: null } : {}) };
   const cats = z.array(id).parse(f.getAll("category"));
-  // Editing anything that comes from WordPress makes this product "managed here". Showing, hiding and the best-seller score do not.
+  // Editing anything that comes from WordPress makes this product "managed here". Showing, hiding, the minimum quantity and the best-seller score exist only here.
   let own = false;
   if (pid) {
     const [[was], had] = await Promise.all([db.select().from(products).where(eq(products.id, pid)), db.select({ id: productCategories.categoryId }).from(productCategories).where(eq(productCategories.productId, pid))]);
     if (!was) return { error: "Product not found." };
     const text = (h: string) => clean(h).replace(/\r\n/g, "\n").trim();
-    const view = (x: typeof was, c: number[]) => JSON.stringify([x.name, x.slug, text(x.short), text(x.description), x.mode, x.mode === "flat" ? [x.price, x.regular] : 0, x.minQty, x.sizeOption, x.options, x.images, x.inStock, [...c].sort()]);
+    const view = (x: typeof was, c: number[]) => JSON.stringify([x.name, x.slug, text(x.short), text(x.description), x.mode, x.mode === "flat" ? [x.price, x.regular] : 0, x.options, x.images, x.inStock, [...c].sort()]);
+    // Browsers rewrite line endings; text that was not really edited keeps its stored form.
+    if (text(row.short) === text(was.short)) row.short = was.short;
+    if (text(row.description) === text(was.description)) row.description = was.description;
     own = !!was.wpId && was.followWp && view(was, had.map((h) => h.id)) !== view({ ...was, ...row }, cats);
   }
   let to = pid;
@@ -90,6 +95,16 @@ export async function saveProduct(_: FormState, f: FormData): Promise<FormState>
     if (cats.length) await tx.insert(productCategories).values(cats.map((c) => ({ productId: to, categoryId: c })));
   });
   if (d.mode === "variant") await fromPrice(to);
+  const [now] = await db.select({ wpId: products.wpId, published: products.published, wpHash: products.wpHash }).from(products).where(eq(products.id, to));
+  // New products are sent once they are shown on the website.
+  if (canWrite() && now.published && (own || !now.wpId)) {
+    if (!pid) { await db.update(products).set({ pushDue: d.mode !== "variant" }).where(eq(products.id, to)); }
+    else if (now.wpId || d.mode !== "variant" || (await db.select({ id: variations.id }).from(variations).where(eq(variations.productId, to)).limit(1)).length) {
+      const r = await pushProduct(to);
+      saved();
+      return r.ok ? { ok: `Saved. ${r.message}` } : { ok: `Saved on this website. ${r.message}` };
+    }
+  }
   const done = saved();
   if (!pid) redirect(`/admin/products/${to}`);
   return done;
@@ -125,8 +140,10 @@ export async function savePrices(productId: number, changes: z.infer<typeof chan
     }
   });
   if (p.mode === "variant") await fromPrice(productId);
+  const r = canWrite() && p.published && changes.length + removed.length ? await pushProduct(productId) : null;
   clearCache();
-  return { ok: `Saved ${changes.length + removed.length} price ${changes.length + removed.length === 1 ? "change" : "changes"}.` };
+  revalidatePath("/", "layout");
+  return { ok: `Saved ${changes.length + removed.length} price ${changes.length + removed.length === 1 ? "change" : "changes"}${r && !r.ok ? " on this website" : ""}.${r ? ` ${r.message}` : ""}` };
 }
 
 export async function setMessage(f: FormData) {
@@ -152,8 +169,9 @@ export async function saveCoupon(_: FormState, f: FormData): Promise<FormState> 
   const [same] = await db.select({ id: coupons.id }).from(coupons).where(and(eq(coupons.code, d.code), ne(coupons.id, cid)));
   if (same) return { error: "This code already exists." };
   const row = { ...d, value: value.data, minTotal: d.minTotal ?? 0, expires: d.expires || null };
-  if (cid) await db.update(coupons).set(row).where(eq(coupons.id, cid));
+  if (cid) await db.update(coupons).set({ ...row, wpDue: true }).where(eq(coupons.id, cid));
   else await db.insert(coupons).values(row);
+  couponsChanged();
   return saved();
 }
 export async function saveSettings(_: FormState, f: FormData): Promise<FormState> {

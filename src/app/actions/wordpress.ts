@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { products } from "@/lib/schema";
 import { getState, setOptions, syncAll, syncProduct, wpUrl } from "@/lib/sync";
+import { canWrite, connect, flush, pushProduct } from "@/lib/wp-push";
 import type { FormState } from "./shop";
 
 const off = { error: "The WordPress address is not set." };
@@ -17,6 +18,28 @@ export async function syncNow(): Promise<FormState> {
   for (let i = 0; i < 20 && !(await getState()).running; i++) await new Promise((ok) => setTimeout(ok, 100));
   revalidatePath("/admin/wordpress");
   return { ok: "Checking WordPress now." };
+}
+/** Checks the key, makes the webhooks and sends everything that was waiting. */
+export async function connectNow(): Promise<FormState> {
+  await requireAdmin();
+  const r = await connect();
+  revalidatePath("/admin/wordpress");
+  return r.ok ? { ok: r.message } : { error: r.message };
+}
+export async function sendWaiting(): Promise<FormState> {
+  await requireAdmin();
+  if (!canWrite()) return { error: "WordPress is not connected for sending." };
+  await flush(true);
+  revalidatePath("/admin/wordpress");
+  return { ok: "Done. See the list below." };
+}
+/** Replaces WordPress's version of a product with this shop's version. */
+export async function sendProduct(id: number): Promise<FormState> {
+  await requireAdmin();
+  if (!canWrite()) return { error: "WordPress is not connected for sending." };
+  const r = await pushProduct(z.number().int().positive().parse(id), true);
+  revalidatePath("/", "layout");
+  return r.ok ? { ok: r.message } : { error: r.message };
 }
 export async function saveSync(_: FormState, f: FormData): Promise<FormState> {
   await requireAdmin();
@@ -32,7 +55,7 @@ export async function pullProduct(id: number, follow: boolean): Promise<FormStat
   const [p] = await db.select({ wpId: products.wpId, followWp: products.followWp }).from(products).where(eq(products.id, z.number().int().parse(id)));
   if (!p?.wpId) return { error: "This product is not from WordPress." };
   if (!p.followWp && !follow) return { error: "This product is managed here." };
-  if (follow) await db.update(products).set({ followWp: true, wpHash: null }).where(eq(products.id, id));
+  if (follow) await db.update(products).set({ followWp: true, wpHash: null, pushDue: false }).where(eq(products.id, id));
   const r = await syncProduct(p.wpId);
   if (!r.ok && !p.followWp) await db.update(products).set({ followWp: false }).where(eq(products.id, id));
   revalidatePath("/", "layout");

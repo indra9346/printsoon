@@ -6,6 +6,7 @@ import { shippingFor, type Settings } from "./config";
 import { db } from "./db";
 import { orderEmails } from "./mail";
 import { getSettings } from "./queries";
+import { orderChanged } from "./wp-push";
 import { cartItems, coupons, orderItems, orders, type Address } from "./schema";
 
 export const razorpayReady = () => !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
@@ -33,7 +34,7 @@ export async function createOrder(i: {
 }) {
   const s = await getSettings();
   const t = totals(s, i.cart.subtotal, i.discount, i.address.state);
-  return db.transaction(async (tx) => {
+  const made = await db.transaction(async (tx) => {
     const [{ insertId }] = await tx.insert(orders).values({
       number: i.number, token: i.token, userId: i.userId, email: i.email.toLowerCase(), phone: i.address.phone, address: i.address, ...t, coupon: i.coupon, method: i.method, note: i.note, razorpayOrder: i.razorpayOrder,
     });
@@ -41,6 +42,8 @@ export async function createOrder(i: {
     const [o] = await tx.select().from(orders).where(eq(orders.id, insertId));
     return o;
   });
+  await orderChanged(made.id);
+  return made;
 }
 export const emptyCart = (key: string) => db.delete(cartItems).where(eq(cartItems.cart, key));
 export const orderNumber = () => `PS${new Date().toISOString().slice(2, 10).replace(/-/g, "")}${randomInt(1000, 10000)}`;
@@ -49,7 +52,10 @@ export const orderNumber = () => `PS${new Date().toISOString().slice(2, 10).repl
 export async function markPaid(razorpayOrder: string, payment: string) {
   const [r] = await db.update(orders).set({ paid: true, status: "confirmed", razorpayPayment: payment }).where(and(eq(orders.razorpayOrder, razorpayOrder), eq(orders.paid, false)));
   const [o] = await db.select().from(orders).where(eq(orders.razorpayOrder, razorpayOrder));
-  if (o && r.affectedRows) await orderEmails(o, (await getSettings()).email);
+  if (o && r.affectedRows) {
+    await orderChanged(o.id);
+    await orderEmails(o, (await getSettings()).email);
+  }
   return o ?? null;
 }
 

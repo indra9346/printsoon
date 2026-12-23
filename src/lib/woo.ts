@@ -13,8 +13,8 @@ export type WooProduct = {
 export type WooVariation = { id: number; is_in_stock: boolean; prices: Prices };
 export type WooCategory = { id: number; name: string; slug: string; parent: number };
 export type Converted = {
-  wpId: number; name: string; slug: string; short: string; description: string; mode: "variant" | "flat" | "quote"; price: number | null; regular: number | null; minQty: number;
-  sizeOption: string | null; options: Option[]; inStock: boolean; imageUrls: string[]; categories: number[]; variations: { attrs: Attrs; price: number; regular: number }[];
+  wpId: number; name: string; slug: string; short: string; description: string; mode: "variant" | "flat" | "quote"; price: number | null; regular: number | null; 
+  sizeOption: string | null; options: Option[]; inStock: boolean; imageUrls: string[]; categories: number[]; variations: { wpId: number; attrs: Attrs; price: number; regular: number }[];
 };
 
 const ENT: Record<string, string> = { amp: "&", quot: '"', nbsp: " ", lt: "<", gt: ">", apos: "'" };
@@ -41,10 +41,10 @@ export function convert(p: WooProduct, find: (id: number) => WooVariation | unde
       if (o && a.value) attrs[o.name] = o.slugs.get(a.value) ?? dec(a.value);
     }
     const price = paise(v.prices.price, v.prices);
-    return { attrs, price, regular: Math.max(price, paise(v.prices.regular_price, v.prices)), ok: v.is_in_stock };
+    return { wpId: q.id, attrs, price, regular: Math.max(price, paise(v.prices.regular_price, v.prices)), ok: v.is_in_stock };
   });
   const inStock = !all.length ? p.is_in_stock : all.some((v) => v.ok && v.price) || !all.some((v) => v.price);
-  const variations = all.filter((v) => v.price && (v.ok || !inStock)).map(({ attrs, price, regular }) => ({ attrs, price, regular }));
+  const variations = all.filter((v) => v.price && (v.ok || !inStock)).map(({ wpId, attrs, price, regular }) => ({ wpId, attrs, price, regular }));
   const simple = !variations.length && p.type === "simple" ? paise(p.prices.price, p.prices) : 0;
   const mode = variations.length ? "variant" : simple ? "flat" : "quote";
   const options = [...opts.filter((o) => !isQ(o.name)), ...opts.filter((o) => isQ(o.name))].map(({ name, values }) => ({ name, values }));
@@ -67,7 +67,7 @@ export function convert(p: WooProduct, find: (id: number) => WooVariation | unde
   return {
     wpId: p.id, name: dec(p.name), slug: p.slug, short: cleanHtml(p.short_description), description: cleanHtml(p.description), mode,
     price: low?.price ?? (simple || null), regular: low?.regular ?? (simple ? Math.max(simple, paise(p.prices.regular_price, p.prices)) : null),
-    minQty: 1, sizeOption, options, inStock, imageUrls: [...new Set(p.images.map((x) => x.src))], categories: p.categories.map((c) => c.id), variations,
+    sizeOption, options, inStock, imageUrls: [...new Set(p.images.map((x) => x.src))], categories: p.categories.map((c) => c.id), variations,
   };
 }
 /** Fingerprint of everything taken from WordPress. The host is left out, so moving WordPress to another address is not a change. */

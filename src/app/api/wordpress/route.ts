@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { couponsChanged, orderChangedInWordPress } from "@/lib/wp-push";
 import { queueProduct, webhookSecret, wpUrl } from "@/lib/sync";
-/** WooCommerce calls this when a product is created, changed, deleted or restored. Only the product number is used; the details are read back from WordPress. */
+/** WooCommerce calls this when a product, order or coupon changes. Only its number is used; the details are read back from WordPress. */
 export async function POST(req: Request) {
   if (!wpUrl()) return new Response("Not connected", { status: 404 });
   const body = await req.text();
@@ -13,6 +14,10 @@ export async function POST(req: Request) {
   }
   let id = 0;
   try { const p = JSON.parse(body) as { id?: number; parent_id?: number; type?: string }; id = Number((p.type === "variation" && p.parent_id) || p.id); } catch { /* test message */ }
-  if (/^product\./.test(req.headers.get("x-wc-webhook-topic") ?? "") && Number.isInteger(id) && id > 0) queueProduct(id);
+  const topic = (req.headers.get("x-wc-webhook-topic") ?? "").split(".")[0];
+  if (!Number.isInteger(id) || id <= 0) return Response.json({ ok: true });
+  if (topic === "product") queueProduct(id);
+  if (topic === "order") await orderChangedInWordPress(id);
+  if (topic === "coupon") couponsChanged();
   return Response.json({ ok: true });
 }

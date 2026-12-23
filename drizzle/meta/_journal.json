@@ -15,6 +15,13 @@
       "when": 1798009020818,
       "tag": "0001_wordpress",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1798010462857,
+      "tag": "0002_two_way",
+      "breakpoints": true
     }
   ]
 }

@@ -9,14 +9,14 @@ import type { FormState } from "@/app/actions/shop";
 import type { Attrs, Option } from "@/lib/schema";
 import { Notice } from "./forms";
 
-const NAV = [["/admin", "Overview"], ["/admin/orders", "Orders"], ["/admin/products", "Products"], ["/admin/messages", "Messages"], ["/admin/reviews", "Reviews"], ["/admin/coupons", "Coupons"], ["/admin/content", "Pages & blog"], ["/admin/wordpress", "WordPress"], ["/admin/settings", "Settings"]];
+const NAV = [["/admin", "Overview"], ["/admin/orders", "Orders"], ["/admin/products", "Products"], ["/admin/customers", "Customers"], ["/admin/reports", "Reports"], ["/admin/messages", "Messages"], ["/admin/reviews", "Reviews"], ["/admin/coupons", "Coupons"], ["/admin/content", "Pages & blog"], ["/admin/wordpress", "WordPress"], ["/admin/settings", "Settings"]];
 export function AdminNav() {
   const at = usePathname();
   return <nav aria-label="Admin" className="noscroll flex gap-1 overflow-x-auto">{NAV.map(([h, t]) => { const here = h === "/admin" ? at === h : at.startsWith(h); return <Link key={h} href={h} aria-current={here ? "page" : undefined} className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold ${here ? "bg-white text-navy" : "text-white/80 hover:bg-white/10"}`}>{t}</Link>; })}</nav>;
 }
-export function AForm({ action, submit = "Save", children, className = "space-y-4" }: { action: (s: FormState, f: FormData) => Promise<FormState>; submit?: string; children: React.ReactNode; className?: string }) {
+export function AForm({ action, submit = "Save", children, className = "space-y-4", version }: { version?: string;  action: (s: FormState, f: FormData) => Promise<FormState>; submit?: string; children: React.ReactNode; className?: string }) {
   const [state, run, busy] = useActionState(action, null);
-  return <form method="post" className={className} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); startTransition(() => run(d)); }}>{children}<Notice s={state} /><button disabled={busy} className="btn-brand">{busy ? "Saving…" : submit}</button></form>;
+  return <form method="post" className={className} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); startTransition(() => run(d)); }}>{version === undefined ? children : <div key={version} className="space-y-5">{children}</div>}<Notice s={state} /><button disabled={busy} className="btn-brand">{busy ? "Saving…" : submit}</button></form>;
 }
 export function ConfirmButton({ text, children, ...p }: { text: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button {...p} onClick={(e) => { if (!confirm(text)) e.preventDefault(); }}>{children}</button>;

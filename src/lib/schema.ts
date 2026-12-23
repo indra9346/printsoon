@@ -47,6 +47,8 @@ export const products = mysqlTable("products", {
   wpHash: varchar("wp_hash", { length: 64 }),
   /** False once edited in this admin, so a sync does not overwrite the edit. */
   followWp: boolean("follow_wp").notNull().default(true),
+  /** An edit made here is still waiting to reach WordPress. */
+  pushDue: boolean("push_due").notNull().default(false),
 }, (t) => [uniqueIndex("products_slug").on(t.slug), uniqueIndex("products_wp").on(t.wpId)]);
 
 export const productCategories = mysqlTable("product_categories", {
@@ -60,6 +62,7 @@ export const variations = mysqlTable("variations", {
   attrs: json("attrs").$type<Attrs>().notNull(),
   price: int("price").notNull(),
   regular: int("regular").notNull(),
+  wpId: int("wp_id"),
 }, (t) => [index("variations_product").on(t.productId)]);
 
 export const menu = mysqlTable("menu", {
@@ -139,6 +142,10 @@ export const coupons = mysqlTable("coupons", {
   showInBanner: boolean("show_in_banner").notNull().default(false),
   active: boolean("active").notNull().default(true),
   expires: date("expires", { mode: "string" }),
+  wpId: int("wp_id"),
+  /** What WordPress last had, to tell which side changed. */
+  wpSnap: varchar("wp_snap", { length: 255 }),
+  wpDue: boolean("wp_due").notNull().default(true),
 }, (t) => [uniqueIndex("coupons_code").on(t.code)]);
 
 export type OrderStatus = "awaiting_payment" | "confirmed" | "design_approval" | "printing" | "shipped" | "delivered" | "cancelled";
@@ -163,9 +170,13 @@ export const orders = mysqlTable("orders", {
   razorpayOrder: varchar("razorpay_order", { length: 60 }),
   razorpayPayment: varchar("razorpay_payment", { length: 60 }),
   tracking: varchar("tracking", { length: 255 }),
+  wpOrderId: int("wp_order_id"),
+  wpStatus: varchar("wp_status", { length: 40 }),
+  wpTried: boolean("wp_tried").notNull().default(false),
+  wpDue: boolean("wp_due").notNull().default(true),
   note: text("note"),
   createdAt: created(),
-}, (t) => [uniqueIndex("orders_number").on(t.number), uniqueIndex("orders_token").on(t.token), index("orders_user").on(t.userId), index("orders_rzp").on(t.razorpayOrder)]);
+}, (t) => [uniqueIndex("orders_number").on(t.number), uniqueIndex("orders_token").on(t.token), index("orders_user").on(t.userId), index("orders_rzp").on(t.razorpayOrder), uniqueIndex("orders_wp").on(t.wpOrderId)]);
 
 export const orderItems = mysqlTable("order_items", {
   id: id(),
