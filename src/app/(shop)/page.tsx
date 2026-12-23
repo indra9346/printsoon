@@ -5,6 +5,8 @@ import { Carousel } from "@/components/carousel";
 import { Mockup, MOCKUPS, type Kind } from "@/components/mockups";
 import { ProductCard, Stars } from "@/components/product-card";
 import { Slider } from "@/components/slider";
+import { PmHome } from "@/components/pm-home";
+import { CLIENTS } from "@/lib/clients";
 import { day, rupees } from "@/lib/format";
 import { look } from "@/lib/look";
 import { bestSellers, getPosts, getSettings, homeReviews } from "@/lib/queries";
@@ -20,7 +22,6 @@ const NEEDS = [["For Startups", "n-startup", "/startup-branding"], ["Events and 
 const POPULAR = [["New Year Hampers", "p-hampers", "/product/new-years-hampers"], ["Sweatshirts and Hoodies", "p-hoodies", "/product/sweatshirts-hoodies"], ["Photos and Gifts", "p-photos", "/product/photo-frame-prints"], ["Rewards and Recognition", "p-rewards", "/product/rewards-recognitions"]];
 const LAUNCHES = [["Premium Polo T-Shirt", "/product/polo-t-shirts"], ["Premium Photo Frame", "/product/photo-frame-prints"], ["Customized Premium Mug", "/product/custom-mugs"], ["Customized Premium Bags", "/shopping-bags"], ["Customized Labels", "/labels-and-stickers-packaging"]];
 const BEST = [["Awards & Trophies", "b-awards", "/product/awards-trophies"], ["Drink Essentials", "b-drink", "/drink-essentials"], ["Photo Frames", "b-frames", "/product/photo-frame-prints"], ["Shop Bags", "b-bags", "/shopping-bags"], ["Labels", "b-labels", "/labels-and-stickers-packaging"], ["Shop Business Cards", "b-cards", "/visiting-cards"], ["Mugs", "b-mugs", "/product/custom-mugs"], ["Booklets", "b-booklets", "/product/brochures2"], ["Standees", "b-standees", "/product/standees"]];
-const CLIENTS = ["Apollo Hospitals", "Space", "L&T Technology Services", "The Oxford Medical College, Hospital & Research Centre", "A.V. Multispeciality Hospital", "Make My Garden", "Risaya Academy", "One Digital Centricity", "BMS Institute of Technology & Management", "Sabic", "Autumn Leaves", "Samarth Biorigins"];
 const WHY = [["High-Quality Printing", "We use advanced printing technology and premium materials to ensure sharp colors, clean finishes, and long-lasting prints."], ["Fast Turnaround Time", "PrintSoon lives up to its name—quick processing and on-time delivery without compromising quality."], ["Affordable Pricing", "Competitive pricing with transparent costs, making professional printing accessible for businesses of all sizes."], ["Customization & Flexibility", "Tailored designs, sizes, and finishes to perfectly match your brand and requirements."], ["Professional Design Support", "Our creative team helps you transform ideas into impactful print designs."], ["Customer-First Approach", "Dedicated support and clear communication from order to delivery."]];
 const POINTS = ["Over 18 years of experience delivering expert printing solutions", "One of India’s leading print and gifting platforms offering complete end-to-end services", "Flexible order quantities starting from a single unit, perfect for trials, pilot campaigns, and custom requirements", "Designed to scale with startups, SMEs, and large enterprises through fully personalized offerings", "PrintSoon empowers businesses with reliable, high-quality printing solutions.", "From single custom orders to enterprise-scale requirements, we deliver with speed and precision."];
 const DEMO: [Kind, string][] = [["tshirt", "#f2a0c0"], ["hoodie", "#b9bdc6"], ["cap", "#ffffff"], ["mug", "#ffffff"], ["card", "#ffffff"], ["bag", "#ffffff"]];
@@ -46,6 +47,7 @@ function Tiles({ items, group, big }: { items: string[][]; group: number; big?: 
 }
 
 export default async function Home() {
+  if ((await getSettings()).format === "printmine") return <PmHome />;
   const [best, revs, posts, s] = await Promise.all([bestSellers(), homeReviews(), getPosts(), getSettings()]);
   const faqs: [string, string][] = [
     ["How long will my order take to reach me?", "Orders are processed within 2–4 business days after confirmation. Delivery then typically takes 3–7 business days, depending on your location."],

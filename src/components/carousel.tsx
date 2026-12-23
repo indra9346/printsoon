@@ -19,14 +19,14 @@ export function Carousel({ children, head, item = "w-[46%] sm:w-[31%] lg:w-[calc
   const arrow = "ps-arrow !hidden size-11 disabled:opacity-35 sm:!grid";
   return (
     <div>
-      <div className="mb-5 flex items-end justify-between gap-4">
+      <div className="ps-head mb-5 flex items-end justify-between gap-4">
         <div className="min-w-0 flex-1">{head}</div>
         {more && <div className="flex gap-2"><button aria-label="Previous" disabled={s.at < 0.01} onClick={() => go(-1)} className={arrow}><ChevronLeft className="size-5" /></button><button aria-label="Next" disabled={s.at + s.size > 0.99} onClick={() => go(1)} className={arrow}><ChevronRight className="size-5" /></button></div>}
       </div>
-      <ul ref={row} onScroll={read} className="noscroll -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-8 pt-2 sm:gap-5">{children.map((c, i) => <li key={i} className={`shrink-0 snap-start ${item}`}>{c}</li>)}</ul>
+      <ul ref={row} onScroll={read} className="ps-row noscroll -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-8 pt-2 sm:gap-5">{children.map((c, i) => <li key={i} className={`shrink-0 snap-start ${item}`}>{c}</li>)}</ul>
       {(more || foot) && (
         <div className="flex items-center justify-between gap-6">
-          {more ? <div className={`h-[3px] w-40 overflow-hidden rounded bg-line ${foot ? "" : "mx-auto"}`}><div className={`h-full rounded bg-[image:var(--ps-grad)]`} style={{ width: `${s.size * 100}%`, transform: `translateX(${(s.at / s.size) * 100}%)` }} /></div> : <span />}
+          {more ? <div className={`ps-bar h-[3px] w-40 overflow-hidden rounded bg-line ${foot ? "" : "mx-auto"}`}><div className="h-full rounded bg-[image:var(--ps-grad)]" style={{ width: `${s.size * 100}%`, transform: `translateX(${(s.at / s.size) * 100}%)` }} /></div> : <span />}
           {foot}
         </div>
       )}

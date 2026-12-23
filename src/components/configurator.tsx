@@ -230,7 +230,7 @@ export function Configurator({ p, whatsapp }: { p: ConfigProduct; whatsapp: stri
       <div className="rounded-2xl bg-white p-4 shadow-card">
         {price && <dl className="mb-4 space-y-2 border-b border-dashed border-line pb-4 text-[13px]"><Row k="Quantity" v={`${pieces} pieces`} />{pack > 1 && <Row k="Price per piece" v={rupees(Math.round(price.unit / pack))} />}{saved > 0 && <Row k="You save" v={rupees(saved)} good />}<div className="flex items-end justify-between pt-2"><dt>Total</dt><dd className="text-[26px] font-extrabold leading-none">{rupees(total)}</dd></div></dl>}
         {error && <p role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
-        {canBuy && price ? <button onClick={add} disabled={!!busy} className="btn-navy w-full uppercase tracking-wide">{busy === "add" ? "Adding…" : "Add to cart"}</button> : <Link href={`/quote?product=${encodeURIComponent(summary)}`} className="btn-brand w-full">Request a quote</Link>}
+        {canBuy && price ? <button onClick={add} disabled={!!busy} className="ps-add btn-navy w-full uppercase tracking-wide">{busy === "add" ? "Adding…" : "Add to cart"}</button> : <Link href={`/quote?product=${encodeURIComponent(summary)}`} className="btn-brand w-full">Request a quote</Link>}
         <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello PrintSoon, I am interested in ${summary}.`)}`} target="_blank" rel="noopener" className="btn-line mt-3 w-full">Ask on WhatsApp</a>
       </div>
     </div>

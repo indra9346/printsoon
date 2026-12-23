@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Copy, Heart, Menu, Pause, PhoneCall, Play, Search, ShoppingCart, Sparkles, Store, Truck, User, X } from "lucide-react";
+import { ChevronDown, Coffee, Copy, Flame, Gift, Heart, Menu, Pause, PhoneCall, Play, Search, Shirt, ShoppingCart, Sparkles, Store, Tag, Truck, User, X } from "lucide-react";
 import type { Card } from "@/lib/queries";
 import { rupees } from "@/lib/format";
 import { useStore } from "./store";
@@ -72,9 +72,11 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
   );
 }
 
-const Badge = ({ n }: { n: number }) => <span className="absolute -right-2 -top-2 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{n}</span>;
+const Badge = ({ n }: { n: number }) => <span className="ps-count absolute -right-2 -top-2 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{n}</span>;
 
-export function Header({ menu, admin, phone, whatsapp }: { menu: MenuGroup[]; admin: boolean; phone: string; whatsapp: string }) {
+const QUICK = { "T-Shirts": Shirt, Mugs: Coffee, "Best Sellers": Flame, Caps: Tag, "Welcome Kits": Gift } as Record<string, typeof Gift>;
+
+export function Header({ menu, admin, phone, whatsapp, quick }: { menu: MenuGroup[]; admin: boolean; phone: string; whatsapp: string; /** Short links of the PrintMine format; without them the printsoon.in top row shows. */ quick?: [href: string, label: string][] }) {
   const { cart, wish, open } = useStore();
   const path = usePathname();
   const drawer = useRef<HTMLDialogElement>(null);
@@ -85,8 +87,21 @@ export function Header({ menu, admin, phone, whatsapp }: { menu: MenuGroup[]; ad
   const leave = () => { timer.current = setTimeout(() => setActive(null), 140); };
   useEffect(() => { drawer.current?.close(); setActive(null); setSearching(false); }, [path]);
   return (
-    <header className="sticky top-0 z-40 bg-white/[.97] shadow-[0_1px_0_rgb(124_58_237/0.14),0_10px_30px_-22px_rgb(124_58_237/0.5)]">
-      <div className="mx-auto flex h-[60px] max-w-[1360px] min-[1100px]:h-[82px] items-center justify-between gap-4 px-4">
+    <header className="ps-header sticky top-0 z-40 bg-white/[.97] shadow-[0_1px_0_rgb(124_58_237/0.14),0_10px_30px_-22px_rgb(124_58_237/0.5)]">
+      {quick ? (
+        <div className="pm-top">
+          <div className="flex min-[1100px]:contents"><button aria-label="Open menu" onClick={() => drawer.current?.showModal()} className="-ml-2 p-2 min-[1100px]:hidden"><Menu className="size-7" strokeWidth={1.4} /></button></div>
+          <Link href="/" aria-label="PrintSoon home" className="shrink-0 max-[1099px]:absolute max-[1099px]:left-1/2 max-[1099px]:-translate-x-1/2"><Image src="/brand/logo.png" alt="PrintSoon – Your print partner" width={266} height={153} priority className="h-11 w-auto min-[1100px]:h-[56px]" /></Link>
+          <nav aria-label="Popular" className="pm-quick">{quick.map(([h, t]) => { const I = QUICK[t] ?? Gift; return <Link key={h} href={h}><I />{t}</Link>; })}</nav>
+          <nav aria-label="Account and cart" className="pm-icons">
+            {admin && <Link href="/admin" className="rounded-lg bg-navy px-3 py-2 text-xs font-bold text-white max-[420px]:hidden">Admin</Link>}
+            <button aria-label="Search" aria-expanded={searching} onClick={() => setSearching(!searching)}><Search className="size-6" /></button>
+            <Link href="/account" aria-label="My account" className="hidden min-[1100px]:block"><User className="size-6" /></Link>
+            <Link href="/wishlist" aria-label={`Wishlist, ${wish.length} items`} className="relative hidden min-[1100px]:block"><Heart className="size-6" /><Badge n={wish.length} /></Link>
+            <button aria-label={`Cart, ${cart.count} items`} onClick={open} className="relative mr-1.5"><ShoppingCart className="size-6" /><Badge n={cart.count} /></button>
+          </nav>
+        </div>
+      ) : <div className="mx-auto flex h-[60px] max-w-[1360px] min-[1100px]:h-[82px] items-center justify-between gap-4 px-4">
         <button aria-label="Open menu" onClick={() => drawer.current?.showModal()} className="p-2 min-[1100px]:hidden"><Menu className="size-6" /></button>
         <Link href="/" aria-label="PrintSoon home" className="shrink-0"><Image src="/brand/logo.png" alt="PrintSoon – Your print partner" width={266} height={153} priority className="h-12 w-auto min-[1100px]:h-[74px]" /></Link>
         <div className="hidden max-w-xl flex-1 min-[1100px]:block"><SearchBox /></div>
@@ -98,8 +113,8 @@ export function Header({ menu, admin, phone, whatsapp }: { menu: MenuGroup[]; ad
           <Link href="/wishlist" aria-label={`Wishlist, ${wish.length} items`} className="relative hidden hover:text-brand min-[1100px]:block"><Heart className="size-6" /><Badge n={wish.length} /></Link>
           <button aria-label={`Cart, ${cart.count} items`} onClick={open} className="relative mr-2 hover:text-brand"><ShoppingCart className="size-6" /><Badge n={cart.count} /></button>
         </nav>
-      </div>
-      {searching && <div className="px-4 pb-3 min-[1100px]:hidden"><SearchBox onDone={() => setSearching(false)} /></div>}
+      </div>}
+      {searching && <div className={`mx-auto max-w-3xl px-4 pb-3 ${quick ? "" : "min-[1100px]:hidden"}`}><SearchBox onDone={() => setSearching(false)} /></div>}
 
       <nav aria-label="Product categories" className="menu-bar hidden min-[1100px]:block">
         <ul className="mx-auto flex max-w-[1720px] items-center justify-center gap-[clamp(3px,2.6vw-23px,26px)] px-3 font-nav text-[clamp(10.5px,2.2vw-16.5px,11.5px)] xl:text-[clamp(11.5px,0.86vw,16px)] font-semibold text-navy">
@@ -135,7 +150,7 @@ export function Header({ menu, admin, phone, whatsapp }: { menu: MenuGroup[]; ad
             </ul>
           </details>
         ))}
-        <ul className="p-4 text-[15px] font-semibold">{[["/preview", "Logo preview"], ["/wishlist", "Wishlist"], ["/account", "My account"], ["/track-order", "Track order"], ["/contact", "Contact us"]].map(([h, t]) => <li key={h}><Link href={h} className="block py-2.5">{t}</Link></li>)}</ul>
+        <ul className="p-4 text-[15px] font-semibold">{[...(admin ? [["/admin", "Admin"]] : []), ["/preview", "Logo preview"], ["/wishlist", "Wishlist"], ["/account", "My account"], ["/track-order", "Track order"], ["/contact", "Contact us"]].map(([h, t]) => <li key={h}><Link href={h} className="block py-2.5">{t}</Link></li>)}</ul>
       </dialog>
     </header>
   );

@@ -302,7 +302,7 @@ export async function flush(all: boolean): Promise<void> {
         if (e instanceof WpError && e.down) break;
       }
     }
-    if (doCoupons) try { await syncCoupons(); clearCache(); } catch (e) { await log(`Coupons: ${say(e)}`, false); }
+    if (doCoupons) try { await syncCoupons(); await clearCache(); } catch (e) { await log(`Coupons: ${say(e)}`, false); }
   });
   if (done === BUSY && !all) soon(3000);
   if (all) for (const p of await db.select({ id: products.id }).from(products).where(READY).limit(50)) if ((await pushProduct(p.id)).down) break;

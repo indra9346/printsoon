@@ -13,6 +13,8 @@ export const DEFAULTS = {
   homeFreeAbove: 50000,
   /** Lets customers place an order and pay after the team confirms the design. */
   payLater: true,
+  /** Look of the whole shop: printsoon.in style, or the printmine.in format. Switched in Admin > Website format. */
+  format: "printsoon" as "printsoon" | "printmine",
   instagram: "",
   facebook: "",
   youtube: "",

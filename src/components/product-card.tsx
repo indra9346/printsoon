@@ -30,8 +30,8 @@ export function ProductCard({ p, i = p.id, priority }: { p: Card; i?: number; pr
       <Link href={`/product/${p.slug}`} tabIndex={-1} aria-hidden className="relative block aspect-square overflow-hidden rounded-2xl bg-white">
         {p.images[0] ? <Image src={p.images[0]} alt="" fill priority={priority} sizes="(max-width:640px) 50vw, 300px" className="ps-zoom object-cover" /> : <span className="grid h-full place-items-center p-4 text-center text-sm font-semibold text-muted">{p.name}</span>}
       </Link>
-      {pct > 0 && <span className="absolute left-4 top-4 rounded-full bg-[linear-gradient(135deg,#ff6a13,#ffa416_55%,#ffc21a)] px-2.5 py-1 text-[11px] font-extrabold text-[#5a2200]">{pct}% OFF</span>}
-      <WishButton slug={p.slug} name={p.name} className="absolute right-4 top-4" />
+      {pct > 0 && <span className="ps-off absolute left-4 top-4 rounded-full bg-[linear-gradient(135deg,#ff6a13,#ffa416_55%,#ffc21a)] px-2.5 py-1 text-[11px] font-extrabold text-[#5a2200]">{pct}% OFF</span>}
+      <WishButton slug={p.slug} name={p.name} className="ps-wish absolute right-4 top-4" />
       <div className="flex flex-1 flex-col px-1 pt-3.5">
         <h3 className="line-clamp-2 min-h-10 text-[15px] font-bold leading-5"><Link href={`/product/${p.slug}`} className="ps-name">{p.name}</Link></h3>
         {!!p.reviews && <p className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Stars value={p.rating!} /><b className="text-navy">{p.rating!.toFixed(1)}</b>({p.reviews})</p>}

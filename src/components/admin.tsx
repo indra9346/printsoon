@@ -9,7 +9,7 @@ import type { FormState } from "@/app/actions/shop";
 import type { Attrs, Option } from "@/lib/schema";
 import { Notice } from "./forms";
 
-const NAV = [["/admin", "Overview"], ["/admin/orders", "Orders"], ["/admin/products", "Products"], ["/admin/customers", "Customers"], ["/admin/reports", "Reports"], ["/admin/messages", "Messages"], ["/admin/reviews", "Reviews"], ["/admin/coupons", "Coupons"], ["/admin/content", "Pages & blog"], ["/admin/wordpress", "WordPress"], ["/admin/settings", "Settings"]];
+const NAV = [["/admin", "Overview"], ["/admin/orders", "Orders"], ["/admin/products", "Products"], ["/admin/customers", "Customers"], ["/admin/reports", "Reports"], ["/admin/messages", "Messages"], ["/admin/reviews", "Reviews"], ["/admin/coupons", "Coupons"], ["/admin/content", "Pages & blog"], ["/admin/format", "Website format"], ["/admin/wordpress", "WordPress"], ["/admin/settings", "Settings"]];
 export function AdminNav() {
   const at = usePathname();
   return <nav aria-label="Admin" className="noscroll flex gap-1 overflow-x-auto">{NAV.map(([h, t]) => { const here = h === "/admin" ? at === h : at.startsWith(h); return <Link key={h} href={h} aria-current={here ? "page" : undefined} className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold ${here ? "bg-white text-navy" : "text-white/80 hover:bg-white/10"}`}>{t}</Link>; })}</nav>;

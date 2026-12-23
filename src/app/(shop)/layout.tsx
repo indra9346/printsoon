@@ -2,27 +2,35 @@ import Image from "next/image";
 import Link from "next/link";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { Announcements, Header, MobileBar } from "@/components/header";
+import { PmFooter } from "@/components/pm-footer";
+import { PmOffers } from "@/components/pm-parts";
 import { Scene } from "@/components/scene";
 import { StoreProvider } from "@/components/store";
 import { currentUser } from "@/lib/auth";
-import { bannerCoupon, getMenu, getSettings } from "@/lib/queries";
+import { bannerCoupon, getMenu, getSettings, productsBySlugs } from "@/lib/queries";
 import { rupees } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
+export const viewport = { themeColor: "#b5139c" };
+const QUICK = { "cotton-t-shirt-men": "T-Shirts", "custom-mugs": "Mugs", "printed-caps": "Caps", "employee-welcome-kit": "Welcome Kits" } as Record<string, string>;
 const col = "mb-4 text-xl font-bold";
 export default async function ShopLayout({ children }: { children: React.ReactNode }) {
   const [menu, s, c, user] = await Promise.all([getMenu(), getSettings(), bannerCoupon(), currentUser()]);
+  const pm = s.format === "printmine";
+  const quick = pm ? (await productsBySlugs(Object.keys(QUICK))).map((p): [string, string] => [`/product/${p.slug}`, QUICK[p.slug]]) : undefined;
+  quick?.splice(2, 0, ["/#best-sellers", "Best Sellers"]);
+  const offers = { items: s.announcements, coupon: c && { code: c.code, text: `Get ${c.type === "percent" ? `${c.value}%` : rupees(c.value)} OFF${c.firstOrderOnly ? " your first order" : ""}` } };
   const wa = `https://wa.me/${s.whatsapp}`;
   const social = ([["Instagram", s.instagram], ["Facebook", s.facebook], ["YouTube", s.youtube], ["LinkedIn", s.linkedin]] as const).filter(([, u]) => u);
   const links = (items: [string, string][]) => <ul className="space-y-2.5 text-sm text-white/95">{items.map(([h, t]) => <li key={h}><Link href={h} className="hover:text-white hover:underline">{t}</Link></li>)}</ul>;
   return (
-    <StoreProvider><div className="shop">
+    <div className={pm ? "shop pm" : "shop"}><StoreProvider>
       <Scene />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to content</a>
-      <Announcements items={s.announcements} coupon={c && { code: c.code, text: `Get ${c.type === "percent" ? `${c.value}%` : rupees(c.value)} OFF${c.firstOrderOnly ? " your first order" : ""}` }} />
-      <Header menu={menu} admin={user?.role === "admin"} phone={s.phone} whatsapp={s.whatsapp} />
+      {pm ? <PmOffers {...offers} /> : <Announcements {...offers} />}
+      <Header menu={menu} admin={user?.role === "admin"} phone={s.phone} whatsapp={s.whatsapp} quick={quick} />
       <main id="main">{children}</main>
-      <footer className="ps-foot pb-36 lg:pb-8">
+      {pm ? <PmFooter s={s} /> : <footer className="ps-foot pb-36 lg:pb-8">
         <div className="relative mx-auto grid max-w-[1304px] gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <div>
             <Link href="/" aria-label="PrintSoon home" className="mb-5 grid h-32 max-w-[320px] place-items-center rounded-[22px] bg-white shadow-[0_18px_36px_-18px_rgb(91_14_122/0.8)]"><Image src="/brand/logo.png" alt="PrintSoon – Your print partner" width={266} height={153} className="h-24 w-auto" /></Link>
@@ -45,9 +53,9 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
             <p>© {new Date().getFullYear()} PrintSoon. All rights reserved.</p>
           </div>
         </div>
-      </footer>
+      </footer>}
       <a href={wa} target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp" className="fixed bottom-20 right-4 z-30 grid size-13 place-items-center rounded-full bg-[#16a34a] p-3.5 text-white shadow-xl transition hover:scale-105 lg:bottom-6"><MessageCircle /></a>
       <MobileBar />
-    </div></StoreProvider>
+    </StoreProvider></div>
   );
 }

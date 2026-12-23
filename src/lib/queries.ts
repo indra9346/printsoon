@@ -4,10 +4,29 @@ import { db } from "./db";
 import { DEFAULTS, type Settings } from "./config";
 import { categories, coupons, menu, pages, posts, productCategories, products, reviews, settings, variations } from "./schema";
 
-const g = globalThis as unknown as { __cache?: Map<string, { at: number; v: Promise<unknown> }> };
+const g = globalThis as unknown as { __cache?: Map<string, { at: number; v: Promise<unknown> }>; __mark?: { seen: string; at: number; busy?: Promise<void> } };
 const store = (g.__cache ??= new Map());
+const mark = (g.__mark ??= { seen: "", at: 0 });
+/** Hosting can run several copies of the site. A mark in the database tells every copy, within 2 seconds, that something was changed. */
+async function follow() {
+  if (Date.now() - mark.at < 2000) return;
+  await (mark.busy ??= (async () => {
+    try {
+      const [row] = await db.select().from(settings).where(eq(settings.name, "changed"));
+      const now = String((row?.value as { at?: string } | undefined)?.at ?? "");
+      if (now !== mark.seen) store.clear();
+      mark.seen = now;
+    } catch {} // The page's own query reports a database problem.
+    mark.at = Date.now();
+    mark.busy = undefined;
+  })());
+}
 /** Small in-memory cache. Admin changes call clearCache(). */
-function cached<T>(key: string, fn: () => Promise<T>, ttl = 300_000): Promise<T> {
+async function cached<T>(key: string, fn: () => Promise<T>, ttl = 300_000): Promise<T> {
+  await follow();
+  return remember(key, fn, ttl);
+}
+function remember<T>(key: string, fn: () => Promise<T>, ttl: number): Promise<T> {
   const hit = store.get(key);
   if (hit && Date.now() - hit.at < ttl) return hit.v as Promise<T>;
   if (store.size > 500) store.clear();
@@ -16,7 +35,11 @@ function cached<T>(key: string, fn: () => Promise<T>, ttl = 300_000): Promise<T>
   v.catch(() => store.delete(key));
   return v;
 }
-export const clearCache = () => store.clear();
+export async function clearCache() {
+  store.clear();
+  const value = { at: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` };
+  await db.insert(settings).values({ name: "changed", value }).onDuplicateKeyUpdate({ set: { value } }).catch(() => {});
+}
 
 export const getSettings = () =>
   cached("settings", async (): Promise<Settings> => {

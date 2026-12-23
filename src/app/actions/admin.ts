@@ -22,7 +22,7 @@ const on = z.string().optional().transform((v) => v === "on");
 const fail = (e: z.ZodError): FormState => ({ error: e.issues[0]?.message ?? "Please check the form." });
 const id = z.coerce.number().int().positive();
 const data = (f: FormData) => Object.fromEntries(f) as Record<string, unknown>;
-const saved = (): FormState => { clearCache(); revalidatePath("/", "layout"); return { ok: "Saved." }; };
+const saved = async (): Promise<FormState> => { await clearCache(); revalidatePath("/", "layout"); return { ok: "Saved." }; };
 
 export async function saveOrder(_: FormState, f: FormData): Promise<FormState> {
   await requireAdmin();
@@ -101,11 +101,11 @@ export async function saveProduct(_: FormState, f: FormData): Promise<FormState>
     if (!pid) { await db.update(products).set({ pushDue: d.mode !== "variant" }).where(eq(products.id, to)); }
     else if (now.wpId || d.mode !== "variant" || (await db.select({ id: variations.id }).from(variations).where(eq(variations.productId, to)).limit(1)).length) {
       const r = await pushProduct(to);
-      saved();
+      await saved();
       return r.ok ? { ok: `Saved. ${r.message}` } : { ok: `Saved on this website. ${r.message}` };
     }
   }
-  const done = saved();
+  const done = await saved();
   if (!pid) redirect(`/admin/products/${to}`);
   return done;
 }
@@ -141,7 +141,7 @@ export async function savePrices(productId: number, changes: z.infer<typeof chan
   });
   if (p.mode === "variant") await fromPrice(productId);
   const r = canWrite() && p.published && changes.length + removed.length ? await pushProduct(productId) : null;
-  clearCache();
+  await clearCache();
   revalidatePath("/", "layout");
   return { ok: `Saved ${changes.length + removed.length} price ${changes.length + removed.length === 1 ? "change" : "changes"}${r && !r.ok ? " on this website" : ""}.${r ? ` ${r.message}` : ""}` };
 }
@@ -156,7 +156,7 @@ export async function setReview(f: FormData) {
   const rid = id.parse(f.get("id"));
   if (f.get("do") === "delete") await db.delete(reviews).where(eq(reviews.id, rid));
   else await db.update(reviews).set({ approved: f.get("do") === "approve" }).where(eq(reviews.id, rid));
-  clearCache();
+  await clearCache();
   redirect("/admin/reviews");
 }
 export async function saveCoupon(_: FormState, f: FormData): Promise<FormState> {
@@ -182,6 +182,17 @@ export async function saveSettings(_: FormState, f: FormData): Promise<FormState
   const value: Settings = { ...(await getSettings()), ...v.data, announcements: v.data.announcements.split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 6) };
   await db.insert(settings).values({ name: "store", value }).onDuplicateKeyUpdate({ set: { value } });
   return saved();
+}
+/** Switches the whole shop between the printsoon.in look and the printmine.in format. */
+export async function saveFormat(_: FormState, f: FormData): Promise<FormState> {
+  await requireAdmin();
+  const v = z.enum(["printsoon", "printmine"], "Choose a format.").safeParse(f.get("format"));
+  if (!v.success) return fail(v.error);
+  await clearCache(); // Start from the newest settings, also when another copy of the site saved them.
+  const value: Settings = { ...(await getSettings()), format: v.data };
+  await db.insert(settings).values({ name: "store", value }).onDuplicateKeyUpdate({ set: { value } });
+  await saved();
+  return { ok: v.data === "printmine" ? "PrintMine format is on." : "PrintMine format is off. The printsoon.in style is showing." };
 }
 export async function saveMenu(_: FormState, f: FormData): Promise<FormState> {
   await requireAdmin();
@@ -211,6 +222,6 @@ export async function saveContent(_: FormState, f: FormData): Promise<FormState>
   const row = { title: d.title, slug: d.slug, body: clean(d.body), excerpt: d.excerpt ?? "", image: d.image || null, date: d.date, published: d.published };
   if (d.id) { await db.update(posts).set(row).where(eq(posts.id, d.id)); return saved(); }
   const [{ insertId }] = await db.insert(posts).values(row);
-  clearCache();
+  await clearCache();
   redirect(`/admin/content/post/${insertId}`);
 }

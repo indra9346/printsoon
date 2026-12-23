@@ -11,7 +11,7 @@ export function Gallery({ images, name }: { images: string[]; name: string }) {
   const arrow = "absolute top-1/2 ps-arrow -mt-5 size-10";
   return (
     <div onKeyDown={(e) => { if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1); }}>
-      <div className="ps-soft relative aspect-square overflow-hidden !rounded-[26px]">
+      <div className="ps-soft ps-photo relative aspect-square overflow-hidden !rounded-[26px]">
         <Image key={images[i]} src={images[i]} alt={`${name}${n > 1 ? `, photo ${i + 1} of ${n}` : ""}`} fill priority sizes="(max-width:1024px) 100vw, 580px" className="object-contain" />
         {n > 1 && <><button aria-label="Previous photo" onClick={() => go(-1)} className={`${arrow} left-3`}><ChevronLeft /></button><button aria-label="Next photo" onClick={() => go(1)} className={`${arrow} right-3`}><ChevronRight /></button></>}
         <button aria-label="View larger" onClick={() => zoom.current?.showModal()} className="absolute bottom-3 right-3 grid size-10 place-items-center rounded-full bg-white shadow-md"><Expand className="size-4" /></button>

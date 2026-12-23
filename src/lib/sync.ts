@@ -171,7 +171,7 @@ export async function syncProduct(wpId: number): Promise<{ ok: boolean; message:
       return apply(c);
     });
     if (r === BUSY) return { ok: false, busy: true, message: "A full check is running. Please try again in a minute." };
-    clearCache();
+    await clearCache();
     return { ok: true, message: r ?? "Already the same as WordPress." };
   } catch (e) {
     console.error("WordPress sync of product", wpId, e);
@@ -204,7 +204,7 @@ export async function syncAll(): Promise<boolean> {
       console.error("WordPress sync", e);
       await patch({ running: false, finishedAt: new Date().toISOString(), ok: false, changes, problems, message: e instanceof Error && /^(WordPress|The WordPress)/.test(e.message) ? e.message : "The check stopped because of an error. The shop was left as it was." });
     }
-    clearCache();
+    await clearCache();
     return true;
   });
   return done === true;
