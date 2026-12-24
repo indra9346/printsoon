@@ -6,7 +6,8 @@ import { cartKey, priceable, readCart, type Cart } from "@/lib/cart";
 import { STATES } from "@/lib/config";
 import { db } from "@/lib/db";
 import { orderEmails, send, siteUrl } from "@/lib/mail";
-import { applyCoupon, createOrder, emptyCart, markPaid, orderNumber, razorpayCreate, razorpayReady, totals } from "@/lib/orders";
+import { applyCoupon, createOrder, emptyCart, markPaid, orderNumber, razorpayCreate, totals } from "@/lib/orders";
+import { rzpKeys } from "@/lib/razorpay";
 import { check } from "@/lib/pricing";
 import { getSettings } from "@/lib/queries";
 import { cartItems, files, messages, orderItems, orders, products, reviews } from "@/lib/schema";
@@ -81,7 +82,8 @@ export async function placeOrder(input: z.input<typeof checkout>): Promise<Place
   if (!(await allow("order", 15, 30))) return BUSY;
   const d = v.data;
   const [key, s, user] = [await cartKey(), await getSettings(), await currentUser()];
-  if (d.method === "razorpay" ? !razorpayReady() : !s.payLater) return { error: "This payment method is not available." };
+  const keys = d.method === "razorpay" ? await rzpKeys() : null;
+  if (d.method === "razorpay" ? !keys : !s.payLater) return { error: "This payment method is not available." };
   const cart = await readCart(key);
   if (!key || !cart.lines.length) return { error: "Your cart is empty." };
   if (cart.problem) return { error: "One of your cart items needs attention. Please review your cart." };
@@ -102,14 +104,15 @@ export async function placeOrder(input: z.input<typeof checkout>): Promise<Place
   const address = { name: d.name, phone: d.phone, line1: d.line1, line2: d.line2 || undefined, city: d.city, state: d.state, pincode: d.pincode, gstin: d.gstin || undefined };
   const o = await createOrder({ cart, email: d.email, address, userId: user?.id ?? null, coupon, discount, method: d.method, note: d.note || null, token: tk, razorpayOrder, number });
   const url = `/order/${o.token}`;
-  if (razorpayOrder) return { razorpay: { key: process.env.RAZORPAY_KEY_ID!, order: razorpayOrder, amount: o.total, name: d.name, email: d.email, phone: d.phone }, url };
+  if (razorpayOrder) return { razorpay: { key: keys!.id, order: razorpayOrder, amount: o.total, name: d.name, email: d.email, phone: d.phone }, url };
   await emptyCart(key);
   await orderEmails(o, s.email);
   return { url };
 }
 export async function confirmRazorpay(order: string, payment: string, signature: string): Promise<Fail | { ok: true }> {
   if (![order, payment, signature].every((x) => typeof x === "string" && x.length < 200)) return { error: "Payment could not be verified." };
-  if (!razorpayReady() || !hmacMatches(`${order}|${payment}`, process.env.RAZORPAY_KEY_SECRET!, signature)) return { error: "Payment could not be verified. If money was deducted, please contact us with your order number." };
+  const keys = await rzpKeys();
+  if (!keys || !hmacMatches(`${order}|${payment}`, keys.secret, signature)) return { error: "Payment could not be verified. If money was deducted, please contact us with your order number." };
   await markPaid(order, payment);
   const key = await cartKey();
   if (key) await emptyCart(key);

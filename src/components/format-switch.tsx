@@ -14,7 +14,7 @@ export function FormatSwitch({ format }: { format: Settings["format"] }) {
         <div><h2 id="pm-label" className="text-lg font-bold">PrintMine format</h2><p id="pm-help" className="text-sm text-muted">{on ? "On: visitors see the PrintMine format." : "Off: visitors see the printsoon.in style."}</p></div>
         <button type="button" role="switch" aria-checked={on} aria-labelledby="pm-label" aria-describedby="pm-help" disabled={busy} onClick={flip} className="flex items-center gap-3 rounded-full py-1 text-sm font-bold disabled:opacity-60">
           <span>{busy ? "Changing…" : on ? "Enabled" : "Disabled"}</span>
-          <span aria-hidden className={`relative h-8 w-14 rounded-full transition ${on ? "bg-green-600" : "bg-navy/30"}`}><i className={`absolute left-1 top-1 size-6 rounded-full bg-white shadow transition-transform ${on ? "translate-x-6" : ""}`} /></span>
+          <span aria-hidden className={`relative h-8 w-14 rounded-full transition ${on ? "bg-[#0f8a4f]" : "bg-[#cfc2e4]"}`}><i className={`absolute left-1 top-1 size-6 rounded-full bg-white shadow transition-transform ${on ? "translate-x-6" : ""}`} /></span>
         </button>
       </div>
       <Notice s={state} />

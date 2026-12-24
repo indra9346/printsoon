@@ -2,20 +2,30 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { rupees } from "./format";
 import type { orders } from "./schema";
+import { openVault } from "./vault";
 
-export const mailReady = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+export type Mailbox = { host: string; port: number; user: string; pass: string };
+/** The server settings win. Otherwise the mailbox typed in Admin > Email is used. */
+export async function mailbox(): Promise<(Mailbox & { from: "server" | "admin" }) | null> {
+  const { SMTP_HOST: host, SMTP_USER: user, SMTP_PASS: pass, SMTP_PORT } = process.env;
+  if (host && user && pass) return { host, user, pass, port: Number(SMTP_PORT ?? 465), from: "server" };
+  const m = await openVault<Mailbox>("mailbox");
+  return m && { ...m, from: "admin" };
+}
+export const mailReady = async () => !!(await mailbox());
 export const siteUrl = () => (process.env.SITE_URL ?? "http://localhost:3100").replace(/\/$/, "");
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** Sends one email. A mail problem never breaks an order; it is logged instead. */
 export async function send(to: string, subject: string, lines: string[], link?: { label: string; url: string }) {
-  if (!mailReady()) return false;
+  const box = await mailbox();
+  if (!box) return false;
   try {
-    const port = Number(process.env.SMTP_PORT ?? 465);
-    const t = nodemailer.createTransport({ host: process.env.SMTP_HOST, port, secure: port === 465, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }, connectionTimeout: 10000 });
+    const { port } = box;
+    const t = nodemailer.createTransport({ host: box.host, port, secure: port === 465, auth: { user: box.user, pass: box.pass }, connectionTimeout: 10000 });
     await t.sendMail({
-      from: `PrintSoon <${process.env.SMTP_USER}>`, to, subject, text: [...lines, link ? `${link.label}: ${link.url}` : ""].join("\n\n"),
-      html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#12294D"><h2>PrintSoon</h2>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}${link ? `<p><a href="${esc(link.url)}" style="background:#D6431A;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;display:inline-block">${esc(link.label)}</a></p>` : ""}</div>`,
+      from: `PrintSoon <${box.user}>`, to, subject, text: [...lines, link ? `${link.label}: ${link.url}` : ""].join("\n\n"),
+      html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#3a1d5c"><h2>PrintSoon</h2>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}${link ? `<p><a href="${esc(link.url)}" style="background:#c0006c;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;display:inline-block">${esc(link.label)}</a></p>` : ""}</div>`,
     });
     return true;
   } catch (e) {

@@ -1,7 +1,31 @@
 import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { drizzle } from "drizzle-orm/mysql2";
+import { migrate } from "drizzle-orm/mysql2/migrator";
 import mysql, { type RowDataPacket } from "mysql2/promise";
+
+/** Adds the tables and columns a newer version needs. Nothing is removed. Two copies starting together take turns. */
+export async function upgradeDatabase() {
+  const uri = process.env.DATABASE_URL;
+  if (!uri) return;
+  for (let n = 1; n <= 4; n++) {
+    let c: mysql.Connection | undefined;
+    try {
+      const local = ["localhost", "127.0.0.1"].includes(new URL(uri).hostname);
+      c = await mysql.createConnection({ uri, charset: "utf8mb4", connectTimeout: 10000, allowPublicKeyRetrieval: local });
+      const [[lock]] = await c.query<RowDataPacket[]>("select get_lock(concat(database(), ':upgrade'), 60) as ok");
+      if (Number(lock.ok) !== 1) throw new Error("another copy is still upgrading");
+      await migrate(drizzle(c), { migrationsFolder: path.join(/*turbopackIgnore: true*/ process.cwd(), "drizzle") });
+      return;
+    } catch (e) {
+      console.error(`Could not upgrade the database (try ${n}):`, e instanceof Error ? `${e.message} ${(e.cause as Error)?.message ?? ""}`.slice(0, 300) : "unknown error");
+      await new Promise((ok) => setTimeout(ok, 3000));
+    } finally {
+      await c?.end().catch(() => {});
+    }
+  }
+}
 
 /** Fills a brand-new, completely empty database with the tables and catalogue. Never touches a database that has any table. */
 export async function prepareDatabase() {

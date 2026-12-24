@@ -63,7 +63,7 @@ export async function requestReset(_: FormState, f: FormData): Promise<FormState
   if (!(await allow("reset", 6, 60))) return BUSY;
   const v = email.safeParse(f.get("email"));
   if (!v.success) return { error: v.error.issues[0].message };
-  if (!mailReady()) return { error: "Password emails are not set up yet. Please contact us on WhatsApp." };
+  if (!(await mailReady())) return { error: "Password emails are not set up yet. Please contact us on WhatsApp." };
   const [u] = await db.select().from(users).where(eq(users.email, v.data));
   if (u) {
     const t = token();

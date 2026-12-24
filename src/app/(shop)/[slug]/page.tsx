@@ -26,5 +26,5 @@ export default async function Page({ params }: P) {
     if (await getCategory(slug)) permanentRedirect(`/category/${slug}`);
     notFound();
   }
-  return <><PageHead title={f.title} trail={f.slugs ? [["/shop", "Shop"]] : []} />{f.slugs ? <Listing items={await productsBySlugs(f.slugs)} /> : <div className="wrap max-w-3xl py-10"><div className="rich" dangerouslySetInnerHTML={{ __html: f.body }} /></div>}</>;
+  return <><PageHead title={f.title} trail={f.slugs ? [["/shop", "Shop"]] : []} />{f.slugs ? <>{f.body && <div className="wrap max-w-3xl pt-8"><div className="rich" dangerouslySetInnerHTML={{ __html: f.body }} /></div>}<Listing items={await productsBySlugs(f.slugs)} /></> : <div className="wrap max-w-3xl py-10"><div className="rich" dangerouslySetInnerHTML={{ __html: f.body }} /></div>}</>;
 }

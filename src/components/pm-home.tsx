@@ -5,42 +5,20 @@ import { Carousel } from "@/components/carousel";
 import { CopyCode } from "@/components/header";
 import { PmDemo, PmWord } from "@/components/pm-parts";
 import { priceNote, ProductCard, Stars } from "@/components/product-card";
-import { CLIENTS } from "@/lib/clients";
 import { day, rupees } from "@/lib/format";
-import { allProducts, bannerCoupon, bestSellers, getMenu, getPosts, getSettings, homeReviews, productsBySlugs, type Card } from "@/lib/queries";
+import type { SectionKey } from "@/lib/home-data";
+import { allProducts, bannerCoupon, bestSellers, fill, getHome, getMenu, getPosts, getSettings, homeReviews, productsBySlugs, type Card } from "@/lib/queries";
 
 /** The front page in the printmine.in format, filled with PrintSoon's own products, prices, photos and facts. */
-const HERO = ["standard-visiting-card", "cotton-t-shirt-men", "printed-caps", "sweatshirts-hoodies", "custom-mugs", "custom-pens"];
-const TILES: [title: string, sub: string, href: string, slug: string][] = [
-  ["Printed T-Shirts", "With your company logo", "/tshirts-caps-bags", "cotton-t-shirt-men"],
-  ["Mugs & Gifts", "With your photo or logo", "/mugs-photo-frames-gifts", "custom-mugs"],
-  ["Corporate Gifts", "With your company logo", "/corporate-gifts", "employee-welcome-kit"],
-  ["Labels & Stickers", "With your brand name", "/labels-and-stickers-packaging", "product-stickers"],
-  ["Visiting Cards", "With your company name", "/visiting-cards", "standard-visiting-card"],
-];
 const tone = (i: number) => `ps-p${(i % 6) + 1} ps-pat${((i + 2) % 6) + 1}`;
 const note = (p: Card) => (p.price && p.mode !== "quote" ? <><b className="pm-price">{rupees(p.price)}</b> {priceNote(p)}</> : <b className="pm-price">Get a quote</b>);
 
 export async function PmHome() {
-  const [hero, best, revs, posts, s, coupon, all, menu] = await Promise.all([productsBySlugs(HERO), bestSellers(), homeReviews(), getPosts(), getSettings(), bannerCoupon(), allProducts(), getMenu()]);
+  const h = await getHome(), show = (k: SectionKey) => !h.hidden.includes(k);
+  const [hero, best, allRevs, allPosts, s, coupon, all, menu] = await Promise.all([productsBySlugs(h.hero.map((x) => x.slug)), bestSellers(), homeReviews(), getPosts(), getSettings(), bannerCoupon(), allProducts(), getMenu()]);
+  const revs = show("reviews") ? allRevs : [], posts = show("blog") ? allPosts : [];
   const pic = (slug: string) => all.find((p) => p.slug === slug)?.images[0];
   const avg = revs.length ? revs.reduce((a, r) => a + r.rating, 0) / revs.length : 0;
-  const facts = [
-    ["Order from a single piece", "Many products start from one unit, perfect for trials, pilot campaigns and custom requirements. The product page shows the price for every quantity."],
-    ["Fast turnaround", "Orders are processed within 2–4 business days after confirmation. Delivery then typically takes 3–7 business days, depending on your location."],
-    ["Design support included", "Upload your logo or tell us what you need. Our creative team helps you turn an idea into print-ready artwork."],
-    ["High-quality printing", "Advanced printing technology and premium materials give sharp colours, clean finishes and long-lasting prints."],
-    ["Clear, fair prices", "Competitive, transparent prices. You see the cost of every size, finish and quantity before you order."],
-    ["Free shipping on bigger orders", `Shipping is free above ${rupees(s.freeAbove)}, and above ${rupees(s.homeFreeAbove)} within ${s.homeState}. Otherwise a flat ${rupees(s.shippingFlat)} applies, shown at checkout before you confirm.`],
-  ];
-  const faqs = [
-    ["How long will my order take to reach me?", facts[1][1]],
-    ["Can I order just one piece?", facts[0][1]],
-    ["Can you help with my design?", "Yes. Upload your logo or tell us what you need, and our team will help you prepare the artwork."],
-    ["Do you charge for shipping?", facts[5][1]],
-    ["Can I cancel or change my order after placing it?", "Orders can be cancelled only before printing begins. Once the printing process has started, cancellation is not possible."],
-    ["What if I receive a damaged or defective order?", "Contact us with photos. Once verified, we ship a replacement at no extra cost or process a refund."],
-  ];
   return (
     <>
       <section className="pm-hero" aria-labelledby="pm-h">
@@ -50,7 +28,7 @@ export async function PmHome() {
               <span className="pm-gift"><Gift /></span>
               {coupon ? <><span className="pm-offer-t">Extra {coupon.type === "percent" ? `${coupon.value}%` : rupees(coupon.value)} off{coupon.firstOrderOnly && " on first order"}</span><CopyCode code={coupon.code} className="pm-code" /></> : <span className="pm-offer-t">Free shipping on orders above {rupees(s.freeAbove)}</span>}
             </div>
-            <h1 id="pm-h">Your Logo.<PmWord words={["Visiting Cards", "T-Shirts", "Hoodies", "Mugs", "Welcome Kits", "Everything"]} /></h1>
+            <h1 id="pm-h">Your Logo.<PmWord words={h.words.map((w) => w.text)} /></h1>
             <p className="pm-sub">Premium prints for startups, businesses and events. Order from a single piece, delivered across India.</p>
             <dl className="pm-proof">
               {revs.length > 0
@@ -81,7 +59,7 @@ export async function PmHome() {
         </div>
       </section>
 
-      <section className="pm-promo" aria-labelledby="pm-p">
+      {show("preview") && <section className="pm-promo" aria-labelledby="pm-p">
         <div className="pm-promo-card">
           <div className="pm-promo-left">
             <div className="pm-promo-copy"><p className="pm-pword">Preview</p><h2 id="pm-p">See your logo on our products in <span>seconds</span></h2></div>
@@ -93,15 +71,15 @@ export async function PmHome() {
           </div>
           <PmDemo />
         </div>
-      </section>
+      </section>}
 
       <section id="best-sellers" className="pm-best">
         <Carousel item="w-[calc((100%-12px)/2.15)] sm:w-[calc((100%-32px)/3)] lg:w-[calc((100%-54px)/4)]" head={<div className="flex items-end justify-between"><h2>🔥 <span className="ps-text">Best Sellers</span></h2><Link href="/shop" className="pm-viewall">View all</Link></div>}>{best.map((p, i) => <ProductCard key={p.id} p={p} i={i} />)}</Carousel>
       </section>
 
       <section className="pm-mosaic" aria-label="Shop by category">
-        {TILES.map(([t, sub, href, slug], i) => (
-          <Link key={href} href={href} className={`t${i + 1}`}>
+        {h.mosaic.map(({ title: t, text: sub, href, slug }, i) => (
+          <Link key={t + i} href={href} className={`t${i + 1}`}>
             {pic(slug) && <Image src={pic(slug)!} alt="" fill sizes={i === 2 ? "(max-width:989px) 94vw, 570px" : "(max-width:989px) 46vw, 270px"} />}
             <span><b>{t}</b><small>{sub}</small>{i === 2 && <em>Shop now</em>}</span>
           </Link>
@@ -119,7 +97,7 @@ export async function PmHome() {
       <section className="pm-facts">
         <h2 className="ps-text">One print partner for your whole business</h2>
         <p>PrintSoon helps businesses, startups and individuals turn ideas into impactful print, from the first visiting card to complete employee welcome kits. With over 18 years of experience, we take an order for one piece as seriously as an order for thousands.</p>
-        <ol>{facts.map(([t, d], i) => <li key={t} className={`ps-card ps-flat ${tone(i)}`}><i>{i + 1}</i><h3>{t}</h3><p>{d}</p></li>)}</ol>
+        <ol>{h.facts.map(({ title: t, text: d }, i) => <li key={t} className={`ps-card ps-flat ${tone(i)}`}><i>{i + 1}</i><h3>{t}</h3><p>{fill(d, s)}</p></li>)}</ol>
         <p><strong>What we print:</strong> {menu.map((m, i) => <span key={m.id}>{i > 0 && (i === menu.length - 1 ? " and " : ", ")}<Link href={`/${m.slug}`}>{m.label}</Link></span>)}. We serve startups, small businesses, schools, cafes, event teams and large companies across India.</p>
       </section>
 
@@ -142,18 +120,18 @@ export async function PmHome() {
         </div>
       </section>
 
-      <section className="pm-clients">
+      {show("clients") && h.clients.length > 0 && <section className="pm-clients">
         <div><div><p className="pm-eye">Our clients</p><h2 className="ps-text">Our Happy Customers</h2></div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <ul className="noscroll" tabIndex={0} aria-label="Customer logos">{CLIENTS.map((c, i) => <li key={c} className={`ps-card ps-flat ${tone(i)}`}><img src={`/home/logo-${i + 1}.webp`} alt={c} width={300} height={150} loading="lazy" /></li>)}</ul></div>
-      </section>
+          <ul className="noscroll" tabIndex={0} aria-label="Customer logos">{h.clients.map(({ name: c, image }, i) => <li key={c + i} className={`ps-card ps-flat ${tone(i)}`}><img src={image} alt={c} width={300} height={150} loading="lazy" /></li>)}</ul></div>
+      </section>}
 
-      <section className="pm-faq" aria-labelledby="pm-f">
+      {show("faqs") && <section className="pm-faq" aria-labelledby="pm-f">
         <div>
           <header><div><p className="pm-eye"><i />FAQ</p><h2 id="pm-f" className="ps-text">Everything You Need to Know</h2><p>Find quick answers about ordering, customisation, design, pricing, shipping and delivery.</p></div><nav aria-label="Questions"><Link href="/shop" className="is-main">Shop Now<ArrowRight /></Link><Link href="/faqs">View all FAQs<ArrowRight /></Link></nav></header>
-          <ul>{faqs.map(([q, a]) => <li key={q}><details><summary>{q}<span><ChevronDown /></span></summary><p>{a}</p></details></li>)}</ul>
+          <ul>{h.faqs.map(({ q, a }) => <li key={q}><details><summary>{q}<span><ChevronDown /></span></summary><p>{fill(a, s)}</p></details></li>)}</ul>
         </div>
-      </section>
+      </section>}
       {revs.length > 0 && <Link href="#reviews" className="pm-revtab"><Star />Reviews</Link>}
     </>
   );

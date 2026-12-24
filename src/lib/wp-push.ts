@@ -1,3 +1,4 @@
+import { lookUp } from "./razorpay";
 import "server-only";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { STATUS } from "./config";
@@ -7,6 +8,7 @@ import { clearCache } from "./queries";
 import { coupons, orderItems, orders, products, settings, variations, productCategories, type OrderStatus } from "./schema";
 import { BUSY, locked, picture, readProduct, syncProduct, webhookSecret, wpUrl } from "./sync";
 import { convert, fingerprint } from "./woo";
+import { token } from "./security";
 import { wpKey } from "./wp-key";
 
 /*
@@ -50,12 +52,12 @@ const paise = (s: string | null | undefined) => Math.round(Number(s || 0) * 100)
 type WcOrder = { id: number; status: string; total: string; transaction_id: string; meta_data: { key: string; value: unknown }[] };
 const OUT: Record<OrderStatus, string> = { awaiting_payment: "pending", confirmed: "processing", design_approval: "processing", printing: "processing", shipped: "processing", delivered: "completed", cancelled: "cancelled" };
 const IN: Record<string, OrderStatus> = { pending: "awaiting_payment", "on-hold": "awaiting_payment", processing: "confirmed", completed: "delivered", cancelled: "cancelled", refunded: "cancelled", failed: "cancelled" };
-let states: { at: number; map: Map<string, string> } | null = null;
+let states: { at: number; map: Map<string, string>; names: Map<string, string> } | null = null;
 const plain = (s: string) => s.toLowerCase().replace(/&amp;/g, "&").replace(/\b(and|&)\b/g, "").replace(/[^a-z]/g, "");
 async function stateCode(name: string) {
   if (!states || Date.now() - states.at > 86400_000) {
     const c = await wc<{ states: { code: string; name: string }[] }>("GET", "data/countries/in");
-    states = { at: Date.now(), map: new Map(c.states.map((s) => [plain(s.name), s.code])) };
+    states = { at: Date.now(), map: new Map(c.states.map((s) => [plain(s.name), s.code])), names: new Map(c.states.map((s) => [s.code, s.name.replace(/&amp;/g, "&")])) };
   }
   return states.map.get(plain(name)) ?? name;
 }
@@ -128,6 +130,58 @@ async function syncOrder(id: number): Promise<void> {
   const body = { ...(w.status !== OUT[o.status] ? { status: OUT[o.status] } : {}), ...(o.razorpayPayment && w.transaction_id !== o.razorpayPayment ? { transaction_id: o.razorpayPayment } : {}) };
   if (Object.keys(body).length) { w = await wc<WcOrder>("PUT", `orders/${o.wpOrderId}`, body); await log(`Order ${o.number}: ${STATUS[o.status]} sent to WordPress`); }
   await db.update(orders).set({ wpStatus: w.status, wpDue: sql`${orders.status} <> ${o.status} or ${orders.paid} <> ${o.paid}` }).where(eq(orders.id, id));
+}
+
+/* ---------- Orders placed in the WordPress shop ---------- */
+type WcWho = { first_name: string; last_name: string; address_1: string; address_2: string; city: string; state: string; postcode: string; phone?: string; email?: string };
+type WcFull = WcOrder & {
+  date_created_gmt: string; date_paid_gmt: string | null; billing: WcWho; shipping?: WcWho; discount_total: string; shipping_total: string; payment_method: string; customer_note: string; coupon_lines?: { code: string }[];
+  line_items: { name: string; product_id: number; quantity: number; subtotal: string; meta_data?: { key: string; display_key?: string; display_value?: unknown }[] }[];
+};
+async function stateName(code: string) { await stateCode(""); return states?.names.get(code) ?? code; }
+/** Copies one order here, so all orders can be followed in one place. Orders this website sent there are left out. */
+async function importOrder(w: WcFull) {
+  if (!(w.status in IN) || !w.line_items?.length || w.meta_data?.some((m) => m.key === "_printsoon_order")) return false;
+  const b = w.billing, to = w.shipping?.address_1 ? w.shipping : b;
+  const ids = w.line_items.map((l) => l.product_id).filter(Boolean);
+  const prods = ids.length ? await db.select({ id: products.id, wpId: products.wpId, images: products.images }).from(products).where(inArray(products.wpId, ids)) : [];
+  const phone = (b.phone ?? "").replace(/\D/g, "").slice(-10), lines = w.line_items.map((l) => ({ l, p: prods.find((p) => p.wpId === l.product_id), total: paise(l.subtotal) }));
+  await db.transaction(async (tx) => {
+    const [{ insertId }] = await tx.insert(orders).values({
+      number: `WP${w.id}`, token: token(), email: (b.email ?? "").toLowerCase().slice(0, 190), phone, source: "wordpress",
+      address: { name: `${to.first_name} ${to.last_name}`.trim() || `${b.first_name} ${b.last_name}`.trim() || "Customer", phone, line1: to.address_1 ?? "", line2: to.address_2 ?? "", city: to.city ?? "", state: await stateName(to.state ?? ""), pincode: to.postcode ?? "" },
+      subtotal: lines.reduce((a, x) => a + x.total, 0), discount: paise(w.discount_total), shipping: paise(w.shipping_total), total: paise(w.total), coupon: w.coupon_lines?.[0]?.code.toUpperCase().slice(0, 40) ?? null,
+      method: /razorpay/.test(w.payment_method) ? "razorpay" : "manual", status: IN[w.status], paid: !!w.date_paid_gmt, razorpayPayment: /^pay_/.test(w.transaction_id ?? "") ? w.transaction_id.slice(0, 60) : null,
+      wpOrderId: w.id, wpStatus: w.status, wpTried: true, wpDue: false, note: w.customer_note || null, createdAt: new Date(`${w.date_created_gmt}Z`),
+    });
+    await tx.insert(orderItems).values(lines.map(({ l, p, total }) => ({
+      orderId: insertId, productId: p?.id ?? null, name: l.name.slice(0, 255), image: p?.images[0] ?? null, qty: l.quantity, unit: Math.round(total / (l.quantity || 1)), total,
+      attrs: Object.fromEntries((l.meta_data ?? []).filter((m) => !m.key.startsWith("_") && typeof m.display_value === "string").map((m) => [(m.display_key ?? m.key).slice(0, 80), (m.display_value as string).replace(/<[^>]+>/g, "").trim().slice(0, 300)])),
+    })));
+  });
+  return true;
+}
+async function takeOrder(w: WcFull): Promise<boolean> {
+  const [o] = await db.select({ id: orders.id, status: orders.wpStatus, source: orders.source }).from(orders).where(eq(orders.wpOrderId, w.id));
+  if (!o) return importOrder(w);
+  if (o.source === "wordpress" && o.status !== w.status) await syncOrder(o.id);
+  return false;
+}
+/** The first time a year back, then only what changed since the last look. */
+async function pullOrders() {
+  const [s] = await db.select().from(settings).where(eq(settings.name, "wp_orders"));
+  const since = (s?.value as { since?: string } | undefined)?.since, now = Date.now();
+  const from = since ? `modified_after=${since}` : `after=${new Date(now - 365 * 86400_000).toISOString().slice(0, 19)}`;
+  let n = 0;
+  for (let page = 1; page <= 50; page++) {
+    const list = await wc<WcFull[]>("GET", `orders?${from}&dates_are_gmt=true&orderby=id&order=asc&per_page=100&page=${page}`);
+    for (const w of list) if (await takeOrder(w)) n++;
+    if (list.length < 100) break;
+  }
+  const value = { since: new Date(now - 600_000).toISOString().slice(0, 19) };
+  await db.insert(settings).values({ name: "wp_orders", value }).onDuplicateKeyUpdate({ set: { value } });
+  if (n) { const { refreshPayments } = await import("./orders"); await refreshPayments(); }
+  if (n) await log(`${n} ${n === 1 ? "order" : "orders"} placed in the WordPress shop ${n === 1 ? "was" : "were"} copied here`);
 }
 
 /* ---------- Coupons ---------- */
@@ -268,9 +322,9 @@ export async function pushProduct(id: number, force = false): Promise<Pushed> {
 const READY = sql`${products.pushDue} and (${products.wpId} is not null or ${products.published})`;
 
 /* ---------- Doing the waiting work ---------- */
-type Wait = { orders: Set<number>; coupons: boolean; timer?: NodeJS.Timeout };
+type Wait = { orders: Set<number>; coupons: boolean; fresh: Set<number>; timer?: NodeJS.Timeout };
 const g = globalThis as unknown as { __wpo?: Wait };
-const w = (g.__wpo ??= { orders: new Set(), coupons: false });
+const w = (g.__wpo ??= { orders: new Set(), coupons: false, fresh: new Set() });
 const soon = (ms: number) => { clearTimeout(w.timer); w.timer = setTimeout(() => void flush(false), ms); };
 /** Marks an order to be sent, then sends it in the background. The customer never waits for WordPress. */
 export async function orderChanged(id: number) {
@@ -279,7 +333,9 @@ export async function orderChanged(id: number) {
 }
 export async function orderChangedInWordPress(wpOrderId: number) {
   const [o] = await db.select({ id: orders.id }).from(orders).where(eq(orders.wpOrderId, wpOrderId));
-  if (o && (await canWrite())) { w.orders.add(o.id); soon(1000); }
+  if (!(await canWrite())) return;
+  if (o) w.orders.add(o.id); else w.fresh.add(wpOrderId);
+  soon(1000);
 }
 export async function couponsChanged() { if (await canWrite()) { w.coupons = true; soon(500); } }
 
@@ -292,7 +348,7 @@ export async function flush(all: boolean): Promise<void> {
     const doCoupons = w.coupons || all;
     w.coupons = false;
     if (all) {
-      const open = await db.select({ id: orders.id }).from(orders).where(sql`${orders.wpDue} or (${orders.wpOrderId} is not null and ${orders.wpStatus} <> 'trash' and ${orders.createdAt} > now() - interval 90 day and ${orders.status} not in ('delivered','cancelled'))`).orderBy(orders.id).limit(300);
+      const open = await db.select({ id: orders.id }).from(orders).where(sql`${orders.wpDue} or (${orders.wpOrderId} is not null and ${orders.source} = 'site' and ${orders.wpStatus} <> 'trash' and ${orders.createdAt} > now() - interval 90 day and ${orders.status} not in ('delivered','cancelled'))`).orderBy(orders.id).limit(300);
       for (const o of open) if (!ids.includes(o.id)) ids.push(o.id);
     }
     for (const id of ids) {
@@ -305,6 +361,11 @@ export async function flush(all: boolean): Promise<void> {
         if (e instanceof WpError && e.down) break;
       }
     }
+    const fresh = [...w.fresh];
+    w.fresh.clear();
+    // Read by its number; an order that is gone or was already copied is skipped.
+    for (const id of fresh) try { const w = await wc<WcFull>("GET", `orders/${id}`); if (await takeOrder(w)) { await log(`Order WP${id} came from the WordPress shop`); if (/^pay_/.test(w.transaction_id ?? "")) await lookUp(w.transaction_id); } } catch (e) { if (!(e instanceof WpError && e.status === 404)) await log(`Order #${id} in WordPress: ${say(e)}`, false); }
+    if (all) try { await pullOrders(); } catch (e) { await log(`Orders from WordPress: ${say(e)}`, false); }
     if (doCoupons) try { await syncCoupons(); await clearCache(); } catch (e) { await log(`Coupons: ${say(e)}`, false); }
   });
   if (done === BUSY && !all) soon(3000);
@@ -317,7 +378,7 @@ export async function waiting() {
 }
 
 /* ---------- Switching it on ---------- */
-export const TOPICS = ["product.created", "product.updated", "product.deleted", "product.restored", "order.updated", "order.deleted", "coupon.created", "coupon.updated", "coupon.deleted", "coupon.restored"];
+export const TOPICS = ["product.created", "product.updated", "product.deleted", "product.restored", "order.created", "order.updated", "order.deleted", "coupon.created", "coupon.updated", "coupon.deleted", "coupon.restored"];
 type Hook = { id: number; topic: string; status: string; delivery_url: string };
 /** Checks the key and makes the WooCommerce webhooks for this website. Webhooks of other services are not touched. */
 export async function connect(): Promise<Pushed> {

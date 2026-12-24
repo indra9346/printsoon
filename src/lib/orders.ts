@@ -6,10 +6,9 @@ import { shippingFor, type Settings } from "./config";
 import { db } from "./db";
 import { orderEmails } from "./mail";
 import { getSettings } from "./queries";
+import { razorpay, razorpayReady, recordPayment, type RzpPayment } from "./razorpay";
 import { orderChanged } from "./wp-push";
 import { cartItems, coupons, orderItems, orders, type Address } from "./schema";
-
-export const razorpayReady = () => !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
 
 export async function applyCoupon(code: string, subtotal: number, email?: string): Promise<{ code: string; discount: number } | { error: string }> {
   const [c] = await db.select().from(coupons).where(and(eq(coupons.code, code.trim().toUpperCase()), eq(coupons.active, true), sql`(${coupons.expires} is null or ${coupons.expires} >= curdate())`));
@@ -64,20 +63,35 @@ export async function markPaid(razorpayOrder: string, payment: string) {
  * With an id only that order is checked, otherwise every order of the last 5 days.
  */
 export async function checkPayments(id?: number) {
-  if (!razorpayReady()) return;
+  if (!(await razorpayReady())) return;
   const open = await db.select({ order: orders.razorpayOrder }).from(orders).where(and(eq(orders.paid, false), eq(orders.method, "razorpay"), sql`${orders.razorpayOrder} is not null and ${orders.createdAt} > now() - interval 5 day`, id ? eq(orders.id, id) : undefined)).orderBy(desc(orders.id)).limit(50);
   for (const { order } of open) {
     const r = await razorpay(`orders/${order}/payments`);
     if (!r.ok) { console.error("Razorpay payment check failed:", r.status); return; }
-    const paid = ((await r.json()) as { items: { id: string; status: string }[] }).items.find((p) => p.status === "captured");
+    const { items } = (await r.json()) as { items: RzpPayment[] };
+    for (const p of items) await recordPayment({ ...p, order_id: order });
+    const paid = items.find((p) => p.status === "captured");
     if (paid) await markPaid(order!, paid.id);
   }
 }
 
-const razorpay = (path: string, body?: object) => fetch(`https://api.razorpay.com/v1/${path}`, {
-  method: body ? "POST" : "GET", body: body && JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(body ? 15000 : 8000),
-  headers: { authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`, "content-type": "application/json" },
-});
+/** Reads the last 90 days from Razorpay, so late payments and refunds made in its dashboard show here too. */
+export async function refreshPayments(days = 90): Promise<{ error: string } | { seen: number }> {
+  if (!(await razorpayReady())) return { error: "Razorpay is not connected." };
+  const from = Math.floor(Date.now() / 1000) - days * 86400;
+  let seen = 0;
+  for (let page = 0; page < 20; page++) {
+    const r = await razorpay(`payments?from=${from}&count=100&skip=${page * 100}`).catch(() => null);
+    if (!r?.ok) return { error: "Razorpay did not answer. Please try again in a minute." };
+    const { items } = (await r.json()) as { items: RzpPayment[] };
+    for (const p of items) {
+      await recordPayment(p);
+      if (p.status === "captured" && p.order_id && (await markPaid(p.order_id, p.id))) seen++;
+    }
+    if (items.length < 100) break;
+  }
+  return { seen };
+}
 
 export async function razorpayCreate(amount: number, receipt: string) {
   // Collect the money at once, whatever the account's own setting is. Money that is only held goes back to the customer.

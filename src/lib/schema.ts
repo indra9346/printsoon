@@ -90,6 +90,10 @@ export const posts = mysqlTable("posts", {
   image: varchar("image", { length: 255 }),
   date: date("date", { mode: "string" }).notNull(),
   published: boolean("published").notNull().default(true),
+  category: varchar("category", { length: 80 }).notNull().default(""),
+  author: varchar("author", { length: 120 }).notNull().default(""),
+  /** Product slugs shown under the article. */
+  products: json("products").$type<string[]>(),
 }, (t) => [uniqueIndex("posts_slug").on(t.slug)]);
 
 export const users = mysqlTable("users", {
@@ -174,6 +178,8 @@ export const orders = mysqlTable("orders", {
   wpStatus: varchar("wp_status", { length: 40 }),
   wpTried: boolean("wp_tried").notNull().default(false),
   wpDue: boolean("wp_due").notNull().default(true),
+  /** Where the customer ordered: this website, or the shop in WordPress. */
+  source: varchar("source", { length: 10 }).$type<"site" | "wordpress">().notNull().default("site"),
   note: text("note"),
   createdAt: created(),
 }, (t) => [uniqueIndex("orders_number").on(t.number), uniqueIndex("orders_token").on(t.token), index("orders_user").on(t.userId), index("orders_rzp").on(t.razorpayOrder), uniqueIndex("orders_wp").on(t.wpOrderId)]);
@@ -193,6 +199,20 @@ export const orderItems = mysqlTable("order_items", {
   voiceId: varchar("voice_id", { length: 40 }),
   note: text("note"),
 }, (t) => [index("order_items_order").on(t.orderId)]);
+
+/** Every online payment attempt, as Razorpay reports it. Amounts in paise. */
+export const payments = mysqlTable("payments", {
+  id: varchar("id", { length: 60 }).primaryKey(),
+  orderId: int("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  status: varchar("status", { length: 20 }).notNull(),
+  method: varchar("method", { length: 30 }).notNull(),
+  detail: varchar("detail", { length: 190 }).notNull().default(""),
+  amount: int("amount").notNull(),
+  fee: int("fee"),
+  refunded: int("refunded").notNull().default(0),
+  error: varchar("error", { length: 255 }),
+  createdAt: created(),
+}, (t) => [index("payments_order").on(t.orderId)]);
 
 export const reviews = mysqlTable("reviews", {
   id: id(),

@@ -39,15 +39,15 @@ export async function saveFile(f: File) {
 export const readFile = (id: string) => fs.readFile(path.join(dir(), id));
 
 /** Product and blog pictures added in the admin. Kept with the uploads so a new deployment never removes them. */
-export async function saveImage(f: File) {
+export async function saveImage(f: File, size = 1200) {
   if (f.size > MAX_FILE) return { error: "Pictures must be under 10 MB." };
   const name = `${randomBytes(16).toString("hex")}.webp`;
-  return (await storeImage(Buffer.from(await f.arrayBuffer()), name)) ? { url: `/images/${name}` } : { error: "Please choose a JPG, PNG or WEBP picture." };
+  return (await storeImage(Buffer.from(await f.arrayBuffer()), name, size)) ? { url: `/images/${name}` } : { error: "Please choose a JPG, PNG or WEBP picture." };
 }
 /** Converts to WEBP and saves. False when the data is not a picture. */
-export async function storeImage(data: Buffer, name: string) {
+export async function storeImage(data: Buffer, name: string, size = 1200) {
   const { default: sharp } = await import("sharp");
-  const out = await sharp(data, { limitInputPixels: 60e6 }).rotate().resize(1200, 1200, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer().catch(() => null);
+  const out = await sharp(data, { limitInputPixels: 60e6 }).rotate().resize(size, size, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer().catch(() => null);
   if (!out) return false;
   await fs.mkdir(path.join(dir(), "images"), { recursive: true });
   await fs.writeFile(path.join(dir(), "images", name), out);

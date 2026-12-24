@@ -1,22 +1,18 @@
 "use client";
 import Image from "next/image";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { savePrices } from "@/app/actions/admin";
 import type { FormState } from "@/app/actions/shop";
 import type { Attrs, Option } from "@/lib/schema";
+import { upload } from "./admin-list";
 import { Notice } from "./forms";
 
-const NAV = [["/admin", "Overview"], ["/admin/orders", "Orders"], ["/admin/products", "Products"], ["/admin/customers", "Customers"], ["/admin/reports", "Reports"], ["/admin/messages", "Messages"], ["/admin/reviews", "Reviews"], ["/admin/coupons", "Coupons"], ["/admin/content", "Pages & blog"], ["/admin/format", "Website format"], ["/admin/wordpress", "WordPress"], ["/admin/settings", "Settings"]];
-export function AdminNav() {
-  const at = usePathname();
-  return <nav aria-label="Admin" className="noscroll flex gap-1 overflow-x-auto">{NAV.map(([h, t]) => { const here = h === "/admin" ? at === h : at.startsWith(h); return <Link key={h} href={h} aria-current={here ? "page" : undefined} className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold ${here ? "bg-white text-navy" : "text-white/80 hover:bg-white/10"}`}>{t}</Link>; })}</nav>;
-}
-export function AForm({ action, submit = "Save", children, className = "space-y-4", version }: { version?: string;  action: (s: FormState, f: FormData) => Promise<FormState>; submit?: string; children: React.ReactNode; className?: string }) {
+/** "buttons" replaces the single Save button; the pressed button's name and value are sent along. */
+export function AForm({ action, submit = "Save", children, className = "space-y-4", version, buttons }: { version?: string; action: (s: FormState, f: FormData) => Promise<FormState>; submit?: string; children: React.ReactNode; className?: string; buttons?: React.ReactNode }) {
   const [state, run, busy] = useActionState(action, null);
-  return <form method="post" className={className} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); startTransition(() => run(d)); }}>{version === undefined ? children : <div key={version} className="space-y-5">{children}</div>}<Notice s={state} /><button disabled={busy} className="btn-brand">{busy ? "Saving…" : submit}</button></form>;
+  return <form method="post" className={className} onSubmit={(e) => { e.preventDefault(); if (busy) return; const d = new FormData(e.currentTarget), b = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null; if (b?.name) d.set(b.name, b.value); startTransition(() => run(d)); }}>{version === undefined ? children : <div key={version} className="space-y-5">{children}</div>}<Notice s={state} />{buttons ? <div aria-busy={busy} className={busy ? "pointer-events-none opacity-60" : ""}>{buttons}</div> : <button disabled={busy} className="btn-brand">{busy ? "Saving…" : submit}</button>}</form>;
 }
 export function ConfirmButton({ text, children, ...p }: { text: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button {...p} onClick={(e) => { if (!confirm(text)) e.preventDefault(); }}>{children}</button>;
@@ -27,11 +23,9 @@ export function ImagePicker({ name, value, single }: { name: string; value: stri
   const add = async (files: FileList | null) => {
     for (const file of Array.from(files ?? [])) {
       setMsg("Uploading…");
-      const b = new FormData();
-      b.append("file", file);
-      const r = await fetch("/api/admin-image", { method: "POST", body: b }).then((x) => x.json()).catch(() => ({ error: "Upload failed." }));
+      const r = await upload(file);
       if (r.error) return setMsg(r.error);
-      setList((l) => (single ? [r.url] : [...l, r.url]));
+      setList((l) => (single ? [r.url!] : [...l, r.url!]));
     }
     setMsg("");
   };
@@ -84,12 +78,12 @@ export function PriceTable({ productId, options, rows, sizeOption }: { productId
       <div className="flex flex-wrap items-end gap-3">
         {opts.filter((o) => o.values.length > 1).map((o) => <label key={o.name} className="text-xs font-semibold"><span className="mb-1 block">{o.name}</span><select className={sel} value={f[o.name] ?? ""} onChange={(e) => { setF({ ...f, [o.name]: e.target.value }); setPage(0); }}><option value="">All</option>{o.values.map((v) => <option key={v}>{v}</option>)}</select></label>)}
       </div>
-      <div className="flex flex-wrap items-center gap-3 rounded-xl bg-mist/60 p-3 text-sm"><span>Change the {shown.length} prices shown by</span><input aria-label="Percent" value={pct} onChange={(e) => setPct(e.target.value)} placeholder="e.g. 10 or -5" className={inp} />%<button type="button" className="rounded-lg bg-navy px-4 py-2 font-semibold text-white" onClick={() => { const k = 1 + Number(pct) / 100; if (!pct || !(k > 0.05 && k < 11)) return; setEdits((e) => ({ ...e, ...Object.fromEntries(shown.map((r) => { const c = val(r); const up = (s: string) => String(Math.round((paise(s) * k) / 100)); return [r.id, { price: up(c.price), regular: up(c.regular) }]; })) })); setPct(""); }}>Apply</button><span className="text-xs text-muted">Nothing changes on the website until you save.</span></div>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl bg-mist/60 p-3 text-sm"><span>Change the {shown.length} prices shown by</span><input aria-label="Percent" value={pct} onChange={(e) => setPct(e.target.value)} placeholder="e.g. 10 or -5" className={inp} />%<button type="button" className="rounded-lg bg-[#6d28d9] px-4 py-2 font-semibold text-white" onClick={() => { const k = 1 + Number(pct) / 100; if (!pct || !(k > 0.05 && k < 11)) return; setEdits((e) => ({ ...e, ...Object.fromEntries(shown.map((r) => { const c = val(r); const up = (s: string) => String(Math.round((paise(s) * k) / 100)); return [r.id, { price: up(c.price), regular: up(c.regular) }]; })) })); setPct(""); }}>Apply</button><span className="text-xs text-muted">Nothing changes on the website until you save.</span></div>
       <p className="text-xs text-muted">If more than one row fits a customer’s choice, the row nearest the top is used. New prices are added at the bottom.</p>
-      <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-line text-left text-xs text-muted">{opts.map((o) => <th key={o.name} className="py-2 pr-3">{o.name}</th>)}<th className="pr-3">Price (₹)</th><th className="pr-3">Old price (₹)</th><th><span className="sr-only">Remove</span></th></tr></thead>
+      <div className="relative overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-line text-left text-xs text-muted">{opts.map((o) => <th key={o.name} className="py-2 pr-3">{o.name}</th>)}<th className="pr-3">Price (₹)</th><th className="pr-3">Old price (₹)</th><th><span className="sr-only">Remove</span></th></tr></thead>
         <tbody>{shown.slice(page * 50, page * 50 + 50).map((r) => { const x = val(r); return <tr key={r.id} className={`border-b border-line ${edits[r.id] ? "bg-peach" : ""}`}>{opts.map((o) => <td key={o.name} className="py-2 pr-3">{r.attrs[o.name] ?? <i className="text-muted">Any</i>}</td>)}<td className="pr-3"><input aria-label="Price" inputMode="decimal" className={inp} value={x.price} onChange={(e) => put(r, { price: e.target.value })} /></td><td className="pr-3"><input aria-label="Old price" inputMode="decimal" className={inp} value={x.regular} onChange={(e) => put(r, { regular: e.target.value })} /></td><td><button type="button" aria-label="Remove this price" className="p-2 text-muted hover:text-red-700" onClick={() => setGone([...gone, r.id])}><X className="size-4" /></button></td></tr>; })}</tbody></table>{!shown.length && <p className="py-6 text-center text-muted">No prices here yet.</p>}</div>
       {shown.length > 50 && <div className="flex items-center gap-3 text-sm"><button type="button" className="font-semibold underline disabled:opacity-40" disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>Page {page + 1} of {Math.ceil(shown.length / 50)}<button type="button" className="font-semibold underline disabled:opacity-40" disabled={(page + 1) * 50 >= shown.length} onClick={() => setPage(page + 1)}>Next</button></div>}
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed border-navy/25 p-3">{opts.map((o) => <label key={o.name} className="text-xs font-semibold"><span className="mb-1 block">{o.name}</span><select className={sel} value={fresh.attrs[o.name] ?? ""} onChange={(e) => { const a = { ...fresh.attrs }; if (e.target.value) a[o.name] = e.target.value; else delete a[o.name]; setFresh({ ...fresh, attrs: a }); }}><option value="">Any</option>{o.values.map((v) => <option key={v}>{v}</option>)}</select></label>)}<input aria-label="New price" placeholder="Price ₹" className={inp} value={fresh.price} onChange={(e) => setFresh({ ...fresh, price: e.target.value })} /><button type="button" disabled={busy} className="rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white" onClick={() => save([{ id: 0, attrs: fresh.attrs, price: paise(fresh.price || "0"), regular: paise(fresh.price || "0") }])}>Add price</button></div>
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed border-navy/25 p-3">{opts.map((o) => <label key={o.name} className="text-xs font-semibold"><span className="mb-1 block">{o.name}</span><select className={sel} value={fresh.attrs[o.name] ?? ""} onChange={(e) => { const a = { ...fresh.attrs }; if (e.target.value) a[o.name] = e.target.value; else delete a[o.name]; setFresh({ ...fresh, attrs: a }); }}><option value="">Any</option>{o.values.map((v) => <option key={v}>{v}</option>)}</select></label>)}<input aria-label="New price" placeholder="Price ₹" className={inp} value={fresh.price} onChange={(e) => setFresh({ ...fresh, price: e.target.value })} /><button type="button" disabled={busy} className="rounded-lg bg-[#6d28d9] px-4 py-2 text-sm font-semibold text-white" onClick={() => save([{ id: 0, attrs: fresh.attrs, price: paise(fresh.price || "0"), regular: paise(fresh.price || "0") }])}>Add price</button></div>
       <Notice s={msg} />
       <div className="flex gap-3"><button type="button" className="btn-brand" disabled={!n || busy} onClick={() => save()}>{busy ? "Saving…" : n ? `Save ${n} ${n === 1 ? "change" : "changes"}` : "No price changes"}</button>{n > 0 && <button type="button" className="btn-line" onClick={() => { setEdits({}); setGone([]); }}>Undo</button>}</div>
     </div>

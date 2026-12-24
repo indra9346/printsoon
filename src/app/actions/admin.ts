@@ -7,8 +7,9 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { STATES, STATUS, type Settings } from "@/lib/config";
 import { db } from "@/lib/db";
+import { FIXED } from "@/lib/fixed-pages";
 import { send, siteUrl } from "@/lib/mail";
-import { clearCache, getSettings } from "@/lib/queries";
+import { clearCache, getSettings, today } from "@/lib/queries";
 import { coupons, menu, messages, orders, pages, posts, productCategories, products, reviews, settings, variations, type Attrs, type Option, type OrderStatus } from "@/lib/schema";
 import { canWrite, couponsChanged, orderChanged, pushProduct } from "@/lib/wp-push";
 import type { FormState } from "./shop";
@@ -17,12 +18,12 @@ const clean = (h: string) => sanitizeHtml(h, { allowedTags: ["p", "br", "b", "st
 const slug = z.string().trim().toLowerCase().max(160).regex(/^[a-z0-9]+(-+[a-z0-9]+)*$/, "The web address can only use small letters, numbers and hyphens.");
 const money = (what: string) => z.string().trim().transform((s) => s.replace(/[₹,\s]/g, "")).pipe(z.string().regex(/^\d{1,8}(\.\d{1,2})?$/, `Enter ${what} in rupees, for example 499.`)).transform((s) => Math.round(Number(s) * 100));
 const optMoney = (what: string) => z.union([z.literal("").transform(() => null), money(what)]);
-const imagePath = z.string().regex(/^\/(media|images|brand)\/[\w./-]+$/).refine((s) => !s.includes(".."));
+const imagePath = z.string().regex(/^\/(media|images|brand|home)\/[\w./-]+$/).refine((s) => !s.includes(".."));
 const on = z.string().optional().transform((v) => v === "on");
 const fail = (e: z.ZodError): FormState => ({ error: e.issues[0]?.message ?? "Please check the form." });
 const id = z.coerce.number().int().positive();
 const data = (f: FormData) => Object.fromEntries(f) as Record<string, unknown>;
-const saved = async (): Promise<FormState> => { await clearCache(); revalidatePath("/", "layout"); return { ok: "Saved." }; };
+const saved = async (): Promise<{ ok: string }> => { await clearCache(); revalidatePath("/", "layout"); return { ok: "Saved." }; };
 
 export async function saveOrder(_: FormState, f: FormData): Promise<FormState> {
   await requireAdmin();
@@ -194,34 +195,92 @@ export async function saveFormat(_: FormState, f: FormData): Promise<FormState> 
   await saved();
   return { ok: v.data === "printmine" ? "PrintMine format is on." : "PrintMine format is off. The printsoon.in style is showing." };
 }
+const menuItems = z.array(z.object({ label: z.string().trim().min(1, "Give every product in the menu a name.").max(160), slug: z.string().trim().min(1, "Choose a product on every line.").max(190) })).max(60);
 export async function saveMenu(_: FormState, f: FormData): Promise<FormState> {
   await requireAdmin();
-  const v = z.object({ id, label: z.string().trim().min(2, "Enter the menu name.").max(120), items: z.string().max(10000) }).safeParse(data(f));
+  const v = z.object({ id: z.coerce.number().int().min(0), label: z.string().trim().min(2, "Enter the menu name.").max(120), items: z.string().max(40000) }).safeParse(data(f));
   if (!v.success) return fail(v.error);
-  const items = v.data.items.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.lastIndexOf("="); return { label: l.slice(0, i).trim(), slug: l.slice(i + 1).trim() }; });
-  if (items.some((i) => !i.label || !i.slug)) return { error: "Write each line as Name = product-address." };
+  let raw: unknown;
+  try { raw = JSON.parse(v.data.items); } catch { return { error: "Please check the list." }; }
+  const l = menuItems.safeParse(raw);
+  if (!l.success) return fail(l.error);
+  const items = l.data;
   const have = items.length ? await db.select({ slug: products.slug }).from(products).where(and(inArray(products.slug, items.map((i) => i.slug)), eq(products.published, true))) : [];
   const missing = items.find((i) => !have.some((h) => h.slug === i.slug));
   if (missing) return { error: `No visible product has the address “${missing.slug}”.` };
-  await db.update(menu).set({ label: v.data.label, items }).where(eq(menu.id, v.data.id));
+  if (v.data.id) { await db.update(menu).set({ label: v.data.label, items }).where(eq(menu.id, v.data.id)); return saved(); }
+  const s = makeSlug(v.data.label), [p] = await db.select({ id: pages.id }).from(pages).where(eq(pages.slug, s)), [m] = await db.select({ id: menu.id }).from(menu).where(eq(menu.slug, s));
+  if (!s || p || m || TAKEN.includes(s)) return { error: "This name is already in use. Choose another one." };
+  await db.insert(menu).values({ label: v.data.label, slug: s, items });
   return saved();
 }
-export async function saveContent(_: FormState, f: FormData): Promise<FormState> {
+export async function deleteMenu(f: FormData) {
   await requireAdmin();
-  const v = z.object({ kind: z.enum(["page", "post"]), id: z.coerce.number().int().min(0), title: z.string().trim().min(2, "Enter a title.").max(200), slug: slug.optional(), body: z.string().max(300000), excerpt: z.string().trim().max(1000).optional(), image: z.union([z.literal(""), imagePath]).optional(), date: z.iso.date("Choose a date.").optional(), published: on, products: z.string().optional() }).safeParse(data(f));
+  await db.delete(menu).where(eq(menu.id, id.parse(f.get("id"))));
+  await clearCache();
+  redirect("/admin/menu");
+}
+
+const TAKEN = ["account", "admin", "api", "blog", "cart", "category", "checkout", "contact", "images", "media", "order", "preview", "product", "quote", "shop", "search", "track-order", "wishlist"];
+const makeSlug = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
+async function realProducts(list: string[]) {
+  const have = list.length ? await db.select({ slug: products.slug }).from(products).where(inArray(products.slug, list)) : [];
+  return list.find((x) => !have.some((h) => h.slug === x));
+}
+const slugs = (t: string | undefined) => [...new Set((t ?? "").split(/\s+/).filter(Boolean))].slice(0, 200);
+
+export async function savePage(_: FormState, f: FormData): Promise<FormState> {
+  await requireAdmin();
+  const v = z.object({ id: z.coerce.number().int().min(0), title: z.string().trim().min(2, "Enter a title.").max(200), slug: z.string().optional(), body: z.string().max(300000), products: z.string().optional() }).safeParse(data(f));
   if (!v.success) return fail(v.error);
-  const d = v.data;
-  if (d.kind === "page") {
-    const list = d.products === undefined ? undefined : d.products.split(/\s+/).filter(Boolean);
-    await db.update(pages).set({ title: d.title, body: clean(d.body), ...(list ? { products: list } : {}) }).where(eq(pages.id, d.id));
-    return saved();
-  }
-  if (!d.slug || !d.date) return { error: "Enter the web address and date." };
-  const [same] = await db.select({ id: posts.id }).from(posts).where(and(eq(posts.slug, d.slug), ne(posts.id, d.id)));
+  const d = v.data, list = d.products === undefined ? undefined : slugs(d.products);
+  const missing = list && (await realProducts(list));
+  if (missing) return { error: `No product has the address “${missing}”.` };
+  const row = { title: d.title, body: clean(d.body), ...(list ? { products: list.length ? list : d.id ? [] : null } : {}) };
+  if (d.id) { await db.update(pages).set(row).where(eq(pages.id, d.id)); return saved(); }
+  const s = slug.safeParse(d.slug || makeSlug(d.title));
+  if (!s.success) return fail(s.error);
+  const [[p], [m]] = await Promise.all([db.select({ id: pages.id }).from(pages).where(eq(pages.slug, s.data)), db.select({ id: menu.id }).from(menu).where(eq(menu.slug, s.data))]);
+  if (p || m || TAKEN.includes(s.data)) return { error: "This web address is already in use. Choose another one." };
+  const [{ insertId }] = await db.insert(pages).values({ ...row, slug: s.data });
+  await clearCache();
+  redirect(`/admin/content/${insertId}`);
+}
+export async function deletePage(f: FormData) {
+  await requireAdmin();
+  const [p] = await db.select({ id: pages.id, slug: pages.slug }).from(pages).where(eq(pages.id, id.parse(f.get("id"))));
+  if (p && !FIXED.includes(p.slug)) await db.delete(pages).where(eq(pages.id, p.id));
+  await clearCache();
+  redirect("/admin/content");
+}
+
+export async function savePost(_: FormState, f: FormData): Promise<FormState> {
+  await requireAdmin();
+  const v = z.object({ id: z.coerce.number().int().min(0), title: z.string().trim().min(2, "Enter a title.").max(200), slug: z.string(), body: z.string().max(300000), excerpt: z.string().trim().max(1000), image: z.union([z.literal(""), imagePath]), date: z.iso.date("Choose a date."), category: z.string().trim().max(80), author: z.string().trim().max(120), products: z.string(), do: z.enum(["publish", "draft"]) }).safeParse(data(f));
+  if (!v.success) return fail(v.error);
+  const d = v.data, s = slug.safeParse(d.slug.trim() || makeSlug(d.title));
+  if (!s.success) return fail(s.error);
+  const [same] = await db.select({ id: posts.id }).from(posts).where(and(eq(posts.slug, s.data), ne(posts.id, d.id)));
   if (same) return { error: "Another article already uses this web address." };
-  const row = { title: d.title, slug: d.slug, body: clean(d.body), excerpt: d.excerpt ?? "", image: d.image || null, date: d.date, published: d.published };
-  if (d.id) { await db.update(posts).set(row).where(eq(posts.id, d.id)); return saved(); }
+  const list = slugs(d.products), missing = await realProducts(list), body = clean(d.body), text = body.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  if (missing) return { error: `No product has the address “${missing}”.` };
+  const live = d.do === "publish";
+  if (live && !text && !body.includes("<img")) return { error: "Write the article before you publish it." };
+  // Without a summary, the first words of the article are used on cards and in Google.
+  const excerpt = d.excerpt || (text.length > 180 ? `${text.slice(0, 180).replace(/\s\S*$/, "")}…` : text);
+  const row = { title: d.title, slug: s.data, body, excerpt, image: d.image || null, date: d.date, published: live, category: d.category, author: d.author, products: list.length ? list : null };
+  if (d.id) {
+    await db.update(posts).set(row).where(eq(posts.id, d.id));
+    await saved();
+    return { ok: !live ? "Saved as a draft. Visitors do not see it." : d.date > today() ? "Saved. It appears by itself on the date you chose." : "Published." };
+  }
   const [{ insertId }] = await db.insert(posts).values(row);
   await clearCache();
-  redirect(`/admin/content/post/${insertId}`);
+  redirect(`/admin/blog/${insertId}?made=1`);
+}
+export async function deletePost(f: FormData) {
+  await requireAdmin();
+  await db.delete(posts).where(eq(posts.id, id.parse(f.get("id"))));
+  await clearCache();
+  redirect("/admin/blog");
 }

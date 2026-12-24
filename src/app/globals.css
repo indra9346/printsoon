@@ -50,6 +50,10 @@
   .rich a { @apply font-semibold text-brand-dark underline; }
   .rich table { @apply block w-full overflow-x-auto; }
   .rich td, .rich th { @apply border border-line px-3 py-2 text-left; }
+  .rich img { @apply h-auto max-w-full rounded-2xl; }
+  .rich blockquote { @apply rounded-2xl bg-mist px-5 py-4 text-lg font-medium leading-8 text-navy; }
+  .rich h2[id] { scroll-margin-top: 9rem; }
+  .ps-article { @apply text-base leading-8; }
   .noscroll { scrollbar-width: none; }
   .noscroll::-webkit-scrollbar { display: none; }
   .menu-stripe { background: var(--ps-cmyk); }

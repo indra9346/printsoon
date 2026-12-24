@@ -2,6 +2,8 @@ import "server-only";
 import { and, asc, desc, eq, inArray, like, ne, or, sql } from "drizzle-orm";
 import { db } from "./db";
 import { DEFAULTS, type Settings } from "./config";
+import { rupees } from "./format";
+import { HOME, type Home, type SectionKey } from "./home-data";
 import { categories, coupons, menu, pages, posts, productCategories, products, reviews, settings, variations } from "./schema";
 
 const g = globalThis as unknown as { __cache?: Map<string, { at: number; v: Promise<unknown> }>; __mark?: { seen: string; at: number; busy?: Promise<void> } };
@@ -46,6 +48,17 @@ export const getSettings = () =>
     const [row] = await db.select().from(settings).where(eq(settings.name, "store"));
     return { ...DEFAULTS, ...((row?.value as Partial<Settings>) ?? {}) };
   });
+
+/** Front page content: what was changed in the admin, on top of the starting values. */
+export const getHome = () =>
+  cached("home", async (): Promise<Home> => {
+    const [row] = await db.select().from(settings).where(eq(settings.name, "home"));
+    const h = { ...HOME, ...((row?.value as Partial<Home>) ?? {}) };
+    // A section added in a later version appears at the end instead of getting lost.
+    return { ...h, titles: { ...HOME.titles, ...h.titles }, order: [...h.order.filter((k) => HOME.order.includes(k)), ...HOME.order.filter((k: SectionKey) => !h.order.includes(k))] };
+  });
+/** Puts the present shipping amounts into a text. */
+export const fill = (t: string, s: Settings) => t.replaceAll("{free}", rupees(s.freeAbove)).replaceAll("{homefree}", rupees(s.homeFreeAbove)).replaceAll("{state}", s.homeState).replaceAll("{shipping}", rupees(s.shippingFlat));
 
 export const getMenu = () => cached("menu", () => db.select().from(menu).orderBy(asc(menu.id)));
 
@@ -139,5 +152,9 @@ export const bannerCoupon = () =>
   });
 
 export const getPage = (slug: string) => cached(`page:${slug}`, async () => (await db.select().from(pages).where(eq(pages.slug, slug)))[0] ?? null);
-export const getPosts = () => cached("posts", () => db.select().from(posts).where(eq(posts.published, true)).orderBy(desc(posts.date)));
+/** Today in India. An article with a later date waits until that day. */
+export const today = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+export const getPosts = () => cached("posts", () => db.select().from(posts).where(and(eq(posts.published, true), sql`${posts.date} <= ${today()}`)).orderBy(desc(posts.date), desc(posts.id)), 60_000);
 export const getPost = async (slug: string) => (await getPosts()).find((p) => p.slug === slug) ?? null;
+/** An article that visitors cannot see yet, for the preview in the admin. */
+export const getDraft = async (slug: string) => (await db.select().from(posts).where(eq(posts.slug, slug)))[0] ?? null;
